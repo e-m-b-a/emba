@@ -87,12 +87,40 @@ sbom_component_unlock() {
   SBOM_COMPONENT_LOCK_FD=""
 }
 
+# adds the optional "name:value" merge property of build_sbom_json_hashes_arr to a component json,
+# unless the component already has it (values written by build_sbom_json_properties_arr are quoted)
+sbom_add_merge_property() {
+  local lCOMPONENT_JSON="${1:-}"
+  local lMERGE_PROPERTY="${2:-}"
+  local lPROP_NAME="${lMERGE_PROPERTY%%:*}"
+  local lPROP_VALUE="${lMERGE_PROPERTY#*:}"
+  local lPROP_ID=""
+
+  if [[ -z "${lMERGE_PROPERTY}" ]] || ! [[ -f "${lCOMPONENT_JSON}" ]]; then
+    return 0
+  fi
+  if jq -e --arg value "${lPROP_VALUE}" --arg name ":${lPROP_NAME}" \
+    '.properties[] | select((.name | endswith($name)) and (.value | gsub("'"'"'"; "")) == $value)' \
+    "${lCOMPONENT_JSON}" >/dev/null; then
+    return 0
+  fi
+  lPROP_ID=$(jq '.properties | length' "${lCOMPONENT_JSON}") || return 0
+  if ! jq --arg name "EMBA:sbom:$((lPROP_ID + 1)):${lPROP_NAME}" --arg value "${lPROP_VALUE}" \
+    '.properties += [{"name": $name, "value": $value}]' "${lCOMPONENT_JSON}" >"${lCOMPONENT_JSON}.merge"; then
+    rm -f "${lCOMPONENT_JSON}.merge"
+    return 0
+  fi
+  mv "${lCOMPONENT_JSON}.merge" "${lCOMPONENT_JSON}" 2>/dev/null || true
+}
+
 build_sbom_json_hashes_arr() {
   local lBINARY="${1:-}"
   local lAPP_NAME="${2:-}"
   local lAPP_VERS="${3:-}"
   local lPACKAGING_SYSTEM="${4:-NA}"
   local lCONFIDENCE_LEVEL="${5:-NA}"
+  # optional "name:value" property added to the component this binary is merged into
+  local lMERGE_PROPERTY="${6:-}"
 
   # HASHES_ARR is used in the caller
   export HASHES_ARR=()
@@ -152,6 +180,8 @@ build_sbom_json_hashes_arr() {
         lDUP_CHECK_NAME=$(jq -r .name "${lDUP_CHECK_FILE}")
         lDUP_CHECK_VERS=$(jq -r .version "${lDUP_CHECK_FILE}")
         if [[ "${lDUP_CHECK_NAME}" == "${lAPP_NAME}" ]] && [[ "${lDUP_CHECK_VERS}" == "${lAPP_VERS}" ]]; then
+          # the same file found by another detector first still gets this detector's merge property
+          sbom_add_merge_property "${lDUP_CHECK_FILE}" "${lMERGE_PROPERTY}"
           sbom_component_unlock
           return 1
         fi
@@ -201,6 +231,8 @@ build_sbom_json_hashes_arr() {
 
           mv "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp1" "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" 2>/dev/null || true
         fi
+
+        sbom_add_merge_property "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" "${lMERGE_PROPERTY}"
 
         # extract the confidence level from the json and compare it to our current level:
         local lCONFIDENCE_LEVEL_JSON=""
