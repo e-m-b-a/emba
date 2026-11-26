@@ -181,3 +181,51 @@ teardown() {
   run validate_xml "${LOG_DIR}/nonexistent.xml"
   [ "${status}" -eq 0 ]
 }
+
+# writes the component of a first detector for ${LOG_DIR}/putty.exe, without merge property
+write_putty_component() {
+  printf 'putty binary' >"${LOG_DIR}/putty.exe"
+  build_sbom_json_properties_arr "source_path:${LOG_DIR}/putty.exe"
+  build_sbom_json_hashes_arr "${LOG_DIR}/putty.exe" "putty" "0.80" "windows_exe"
+  build_sbom_json_component_arr "windows_exe" "application" "putty" "0.80" "NA" "NA" "NA" "NA" "NA"
+  PUTTY_COMPONENT="${SBOM_LOG_PATH}/windows_exe_putty_${SBOM_COMP_BOM_REF}.json"
+}
+
+@test "build_sbom_json_hashes_arr adds the merge property to an exact duplicate" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  write_putty_component
+  # the same file, name and version found by a second detector carrying an Internal Name
+  run build_sbom_json_hashes_arr "${LOG_DIR}/putty.exe" "putty" "0.80" "windows_exe" "NA" "internal_name:plink"
+  [ "${status}" -eq 1 ]
+  jq -e '[.properties[] | select((.name | endswith(":internal_name")) and .value == "plink")] | length == 1' "${PUTTY_COMPONENT}"
+}
+
+@test "sbom_add_merge_property does not add a property the component already has" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  write_putty_component
+  sbom_add_merge_property "${PUTTY_COMPONENT}" "internal_name:plink"
+  sbom_add_merge_property "${PUTTY_COMPONENT}" "internal_name:plink"
+  # build_sbom_json_properties_arr writes quoted values
+  jq '.properties += [{"name": "EMBA:sbom:9:internal_name", "value": "'"'"'pscp'"'"'"}]' "${PUTTY_COMPONENT}" >"${PUTTY_COMPONENT}.tmp"
+  mv "${PUTTY_COMPONENT}.tmp" "${PUTTY_COMPONENT}"
+  sbom_add_merge_property "${PUTTY_COMPONENT}" "internal_name:pscp"
+  jq -e '[.properties[] | select(.name | endswith(":internal_name"))] | length == 2' "${PUTTY_COMPONENT}"
+}
+
+@test "sbom_add_merge_property leaves the component unchanged without a merge property" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  write_putty_component
+  cp "${PUTTY_COMPONENT}" "${LOG_DIR}/before.json"
+  sbom_add_merge_property "${PUTTY_COMPONENT}" ""
+  cmp "${PUTTY_COMPONENT}" "${LOG_DIR}/before.json"
+}
+
+@test "sbom_add_merge_property leaves an unreadable component unchanged" {
+  local lCOMPONENT="${LOG_DIR}/broken.json"
+  echo '{broken' >"${lCOMPONENT}"
+  cp "${lCOMPONENT}" "${LOG_DIR}/before.json"
+  run sbom_add_merge_property "${lCOMPONENT}" "internal_name:plink"
+  [ "${status}" -eq 0 ]
+  cmp "${lCOMPONENT}" "${LOG_DIR}/before.json"
+  [ ! -e "${lCOMPONENT}.merge" ]
+}
