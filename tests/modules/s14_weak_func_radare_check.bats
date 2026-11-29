@@ -39,6 +39,7 @@ refute_match() {
 @test "S14 call regex matches imports, relocs and fortified variants" {
   local lLINE=""
 
+  [[ -n "$(radare_call_regex "bl" "system")" ]]
   for lLINE in "bl sym.imp.system" "blx rsym.system" "bl reloc.system" "bl sym.system"; do
     grep -E -q "$(radare_call_regex "bl" "system")" <<<"${lLINE}"
   done
