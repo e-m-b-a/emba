@@ -221,12 +221,21 @@ preparing_cve_bin_tool() {
   # and retries without network access. Not --offline: it refuses to run
   # before the import when no cve.db exists yet, which is the default case.
   local lCVE_BIN_TOOL_IMPORT_ARGS_ARR=("--update" "never" "--disable-version-check")
+  # --import overwrites cve.db with the snapshot: keep an existing cve.db that
+  # is newer than the snapshot instead. /root/.cache is a new tmpfs on each
+  # run, so only a mounted cache can hold one.
+  local lCVE_DB="${HOME}/.cache/cve-bin-tool/cve.db"
+  local lCVE_SNAPSHOT=""
   if [[ -f "${CONFIG_DIR}/cve-database.db" ]]; then
-    print_output "[*] Importing CVE config from EMBA config directory" "no_log"
-    python3 "${lCVE_BIN_TOOL}" --import "${CONFIG_DIR}/cve-database.db" "${lCVE_BIN_TOOL_IMPORT_ARGS_ARR[@]}" &>/dev/null || true
+    lCVE_SNAPSHOT="${CONFIG_DIR}/cve-database.db"
   elif [[ -f "${EXT_DIR}/cve-bin-tool/cve-database.db" ]]; then
-    print_output "[*] Importing CVE config from EMBA docker external directory" "no_log"
-    python3 "${lCVE_BIN_TOOL}" --import "${EXT_DIR}/cve-bin-tool/cve-database.db" "${lCVE_BIN_TOOL_IMPORT_ARGS_ARR[@]}" &>/dev/null || true
+    lCVE_SNAPSHOT="${EXT_DIR}/cve-bin-tool/cve-database.db"
+  fi
+  if [[ -s "${lCVE_DB}" ]] && [[ -n "${lCVE_SNAPSHOT}" ]] && [[ ! "${lCVE_SNAPSHOT}" -nt "${lCVE_DB}" ]]; then
+    print_output "[*] Keeping existing cve-bin-tool database, newer than ${lCVE_SNAPSHOT}" "no_log"
+  elif [[ -f "${lCVE_SNAPSHOT}" ]]; then
+    print_output "[*] Importing CVE config from ${lCVE_SNAPSHOT}" "no_log"
+    python3 "${lCVE_BIN_TOOL}" --import "${lCVE_SNAPSHOT}" "${lCVE_BIN_TOOL_IMPORT_ARGS_ARR[@]}" &>/dev/null || true
   fi
 
   # 2nd: check the database
