@@ -215,12 +215,18 @@ preparing_cve_bin_tool() {
 
   local lCVE_BIN_TOOL="/external/cve-bin-tool/cve_bin_tool/cli.py"
   # first: import the database
+  # --update never: the import keeps the mtime of the snapshot, so by default
+  # cve-bin-tool sees a database older than 24h and refreshes it online
+  # (NVD/OSV/RedHat/GAD) right after the import, which takes 15-30+ minutes
+  # and retries without network access. Not --offline: it refuses to run
+  # before the import when no cve.db exists yet, which is the default case.
+  local lCVE_BIN_TOOL_IMPORT_ARGS_ARR=("--update" "never" "--disable-version-check")
   if [[ -f "${CONFIG_DIR}/cve-database.db" ]]; then
     print_output "[*] Importing CVE config from EMBA config directory" "no_log"
-    python3 "${lCVE_BIN_TOOL}" --import "${CONFIG_DIR}/cve-database.db" &>/dev/null || true
+    python3 "${lCVE_BIN_TOOL}" --import "${CONFIG_DIR}/cve-database.db" "${lCVE_BIN_TOOL_IMPORT_ARGS_ARR[@]}" &>/dev/null || true
   elif [[ -f "${EXT_DIR}/cve-bin-tool/cve-database.db" ]]; then
     print_output "[*] Importing CVE config from EMBA docker external directory" "no_log"
-    python3 "${lCVE_BIN_TOOL}" --import "${EXT_DIR}/cve-bin-tool/cve-database.db" &>/dev/null || true
+    python3 "${lCVE_BIN_TOOL}" --import "${EXT_DIR}/cve-bin-tool/cve-database.db" "${lCVE_BIN_TOOL_IMPORT_ARGS_ARR[@]}" &>/dev/null || true
   fi
 
   # 2nd: check the database
