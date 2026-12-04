@@ -883,7 +883,7 @@ get_data() {
     mapfile -t LINUX_DISTRIS_ARR < <(grep "Version information found" "${S06_LOG}" | cut -d\  -f5- | sed 's/ in file .*//' | sort -u || true)
   fi
   if ! [[ "${FILE_ARR_COUNT-0}" -gt 0 ]]; then
-    FILE_ARR_COUNT=$(wc -l <"${P99_CSV_LOG}" || true)
+    [[ -f "${P99_CSV_LOG}" ]] && FILE_ARR_COUNT=$(wc -l <"${P99_CSV_LOG}" || true)
     DETECTED_DIR=$(find "${FIRMWARE_PATH_CP}" -type d 2>/dev/null | wc -l || true)
   fi
   if [[ -f "${S13_LOG}" ]]; then

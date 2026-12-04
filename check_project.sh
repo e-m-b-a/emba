@@ -70,7 +70,7 @@ import_config_scripts() {
   HELPERS=()
   mapfile -t HELPERS < <(find "${CONF_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${HELPERS[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -81,7 +81,7 @@ import_helper() {
   HELPERS=()
   mapfile -t HELPERS < <(find "${HELP_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${HELPERS[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -92,7 +92,7 @@ import_reporting_templates() {
   REP_TEMP=()
   mapfile -t REP_TEMP < <(find "${REP_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${REP_TEMP[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -103,7 +103,7 @@ import_json() {
   JSON_FILES=()
   mapfile -t JSON_FILES < <(find "${CONF_DIR}" -iname "*.json" 2>/dev/null)
   for LINE in "${JSON_FILES[@]}"; do
-    if (file "${LINE}" | grep -q "json"); then
+    if (grep -q "json" < <(file "${LINE}")); then
       echo "${LINE}"
       JSON_SOURCES+=("${LINE}")
     fi
@@ -118,7 +118,7 @@ import_module() {
     MODULES=("${MODULES[@]}" "${MODULES_LOCAL[@]}")
   fi
   for LINE in "${MODULES[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -129,7 +129,7 @@ import_installer() {
   MODULES=()
   mapfile -t MODULES < <(find "${INSTALLER_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${MODULES[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -140,7 +140,7 @@ import_emba_main() {
   MODULES=()
   mapfile -t MODULES < <(find ./ -iname "emba" -o -iname "installer.sh" -o -iname "check_project.sh" 2>/dev/null)
   for LINE in "${MODULES[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -272,7 +272,7 @@ check() {
   for SOURCE in "${SOURCES[@]}"; do
     [[ ! -f "${SOURCE}" ]] && continue
     echo -e "\\n""${GREEN}""Check ${ORANGE}permission${GREEN} on ${ORANGE}${SOURCE}""${NC}""\\n"
-    if stat -L -c "%a" "${SOURCE}" | grep -q "755"; then
+    if grep -q "755" < <(stat -L -c "%a" "${SOURCE}"); then
       echo -e "${GREEN}""${BOLD}""==> SUCCESS""${NC}""\\n"
     else
       echo -e "\\n""${ORANGE}""${BOLD}""==> FIX ERRORS""${NC}""\\n"
