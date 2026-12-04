@@ -72,7 +72,7 @@ I199_default_tools_github() {
         rm -- /usr/sbin/jchroot
       fi
       if [[ -e ./jchroot ]]; then
-        cp -r jchroot /usr/sbin/
+        cp jchroot /usr/sbin/
       fi
       cd "${HOME_PATH}" || (echo "Could not install EMBA component jchroot" && exit 1)
       ;;

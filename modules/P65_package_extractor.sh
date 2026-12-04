@@ -26,6 +26,7 @@ P65_package_extractor() {
   pre_module_reporter "${FUNCNAME[0]}"
 
   if [[ "${DISABLE_DEEP:-0}" -eq 1 ]]; then
+    echo "disabled deep extractor"
     module_end_log "${FUNCNAME[0]}" 0
     return
   fi

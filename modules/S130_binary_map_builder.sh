@@ -198,7 +198,7 @@ system_emulator_init_runner() {
   fi
 
   print_output "[*] Adjusting emulation runner script ..."
-  cp -r -- "${lEMU_PATH}" "${LOG_PATH_MODULE}/emulation_engine" || {
+  cp -R -- "${lEMU_PATH}" "${LOG_PATH_MODULE}/emulation_engine" || {
     print_error "[-] S130 - Adjusting emulation runner script failed"
     return
   }

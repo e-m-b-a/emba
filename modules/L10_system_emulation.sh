@@ -352,7 +352,7 @@ create_emulation_filesystem() {
 
   if mount | grep -q "${MNT_POINT}"; then
     print_output "[*] Copy extracted root filesystem to new QEMU image"
-    cp -prf -- "${lROOT_PATH}"/* "${MNT_POINT}/" || {
+    cp -pRf -- "${lROOT_PATH}"/* "${MNT_POINT}/" || {
       print_output "[-] Warning: Root filesystem not copied!"
       return
     }
@@ -611,7 +611,7 @@ main_emulation() {
 
     if [[ -n "${lBAK_INIT_ORIG}" ]]; then
       print_output "[*] Restoring old init file: ${lBAK_INIT_ORIG}"
-      cp -pr -- "${lBAK_INIT_BACKUP}" "${lBAK_INIT_ORIG}" || print_error "[-] Error restoring old init file ${lBAK_INIT_ORIG}"
+      cp -pR -- "${lBAK_INIT_BACKUP}" "${lBAK_INIT_ORIG}" || print_error "[-] Error restoring old init file ${lBAK_INIT_ORIG}"
       lBAK_INIT_BACKUP=""
       lBAK_INIT_ORIG=""
     fi
@@ -632,7 +632,7 @@ main_emulation() {
 
       # write the init ELF file or sym link to the EMBA preInit script:
       # INIT_OUT="${MNT_POINT}""/firmadyne/preInit.sh"
-      cp -pr -- "${lINIT_OUT}" "${lBAK_INIT_BACKUP}" || true
+      cp -pR -- "${lINIT_OUT}" "${lBAK_INIT_BACKUP}" || true
 
       print_output "[*] Add ${lINIT_FILE} entry to ${ORANGE}${lINIT_OUT}${NC}"
       # we always add the identified init entry to the EMBA preInit script
@@ -656,7 +656,7 @@ main_emulation() {
       print_output "[*] Backup original init file ${ORANGE}${lINIT_OUT}${NC}"
       lBAK_INIT_ORIG="${lINIT_OUT}"
       lBAK_INIT_BACKUP="${LOG_PATH_MODULE}"/"$(basename "${lINIT_OUT}".init)"
-      cp -pr -- "${lINIT_OUT}" "${lBAK_INIT_BACKUP}"
+      cp -pR -- "${lINIT_OUT}" "${lBAK_INIT_BACKUP}"
 
       # identify mount operations for later handling and disabling
       mapfile -t lFS_MOUNTS_INIT_ARR < <(grep -E "^mount\ -t\ .*\ .*mtd.* /.*" "${MNT_POINT}""${lINIT_FILE}" | sort -u || true)
@@ -1289,7 +1289,7 @@ handle_fs_mounts() {
       if [[ -d "${MNT_POINT}"/"${lL_PATH}" ]]; then
         for lX_PATH in "${lNEWPATH_test_ARR[@]}"; do
           print_output "[*] Copy ${lX_PATH} to ${MNT_POINT}/${lL_PATH}/"
-          cp -pr --update=none "${lX_PATH}"/* "${MNT_POINT}"/"${lL_PATH}"/
+          cp -pR --update=none "${lX_PATH}"/* "${MNT_POINT}"/"${lL_PATH}"/
         done
       fi
     done
@@ -1308,12 +1308,12 @@ handle_fs_mounts() {
         mkdir -p -- "${MNT_POINT}""${lMOUNT_PT}"
       fi
       print_output "[*] Let's copy the identified area to the root filesystem - ${ORANGE}${lN_PATH}${NC} to ${ORANGE}${MNT_POINT}${lMOUNT_PT}${NC}"
-      cp -pr --update=none "${lN_PATH}"* "${MNT_POINT}""${lMOUNT_PT}"
+      cp -pR --update=none "${lN_PATH}"* "${MNT_POINT}""${lMOUNT_PT}"
       find "${MNT_POINT}""${lMOUNT_PT}" -xdev -ls || true
     done
 
     print_output "[*] Final copy of ${ORANGE}${lFS_FIND}${NC} to ${ORANGE}${MNT_POINT}${lMOUNT_PT}${NC} ..."
-    cp -pr --update=none "${lFS_FIND}"/* "${MNT_POINT}""${lMOUNT_PT}" || true
+    cp -pR --update=none "${lFS_FIND}"/* "${MNT_POINT}""${lMOUNT_PT}" || true
     # find "$MNT_POINT""$lMOUNT_PT" -xdev -ls || true
     ls -lh "${MNT_POINT}""${lMOUNT_PT}" || true
   done

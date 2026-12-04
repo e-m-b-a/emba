@@ -94,8 +94,8 @@ I120_cwe_checker() {
           echo '{"ghidra_path":"/external/ghidra/ghidra_'"${GHIDRA_VERS}"'_PUBLIC"}' >"${HOME}"/.config/cwe_checker/ghidra.json
 
           # save .config as we remount /root with tempfs -> now we can restore it in the module
-          cp -pr -- "${HOME}/.config" ./external/cwe_checker/
-          cp -pr -- "${HOME}/.local" ./external/cwe_checker/
+          cp -pR -- "${HOME}/.config" ./external/cwe_checker/
+          cp -pR -- "${HOME}/.local" ./external/cwe_checker/
 
           # cleanup
           rm -- "${HOME}"/.config -r -f || true

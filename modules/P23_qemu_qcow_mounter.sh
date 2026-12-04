@@ -232,7 +232,7 @@ copy_qemu_nbd() {
 
   print_output "[*] Copying ${ORANGE}${lSOURCE_CP}${NC} to firmware tmp directory (${ORANGE}${lDEST_CP}${NC})"
   mkdir -p -- "${lDEST_CP}" 2>/dev/null || true
-  cp -pri -- "${lSOURCE_CP}"/* "${lDEST_CP}" 2>/dev/null || true
+  cp -pRi -- "${lSOURCE_CP}"/* "${lDEST_CP}" 2>/dev/null || true
   print_ln
   print_output "[*] Using the following firmware directory (${ORANGE}${lDEST_CP}${NC}) as base directory:"
   find "${lDEST_CP}" -xdev -maxdepth 1 -ls | tee -a "${LOG_FILE}"
