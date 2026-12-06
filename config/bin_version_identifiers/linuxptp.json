@@ -6,6 +6,9 @@
    "licenses": [
       "GPL-2.0-only"
    ],
+   "links": [
+     "https://linuxptp.sourceforge.net/"
+   ],
    "grep_commands": [
       "'\"^PTP_CLOCK_GETCAPS$\"AND\"^PTP_PIN_SETFUNC2\\ failed:\\ \\%m$\"AND\"^[0-9](\\.[0-9]+)+$\"'"
    ],
