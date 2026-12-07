@@ -167,3 +167,33 @@ teardown() {
   [ "$(wc -l <"${lATTEMPTS_LOG}")" -eq 2 ]
   [ -z "$(find "${TMP_DIR}" -maxdepth 1 -name 'l25_crawl_workers.*' -print)" ]
 }
+
+@test "get_crawled_semgrep_vulns only returns findings of the crawled file name" {
+  export S22_CSV_LOG="${CSV_DIR}/s22_php_check.csv"
+  cat >"${S22_CSV_LOG}" <<'EOF'
+Script path;PHP issue;source (e.g. semgrep);common linux file;
+/fw/www/a.php;external.semgrep-rules.php.lang.security.exec-use.exec-use;semgrep;unknown;
+/fw/www/data.php;external.semgrep-rules.php.lang.security.eval-use.eval-use;semgrep;unknown;
+/fw/www/a.php.bak;external.semgrep-rules.php.lang.security.unlink-use.unlink-use;semgrep;unknown;
+/fw/www/aXphp;external.semgrep-rules.php.lang.security.md5-loose-equality.md5-loose-equality;semgrep;unknown;
+/fw/www/a.php;external.semgrep-rules.php.lang.best-practice.phpinfo-use.phpinfo-use;semgrep;unknown;
+EOF
+
+  run get_crawled_semgrep_vulns "a.php"
+
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "/fw/www/a.php;external.semgrep-rules.php.lang.security.exec-use.exec-use;semgrep;unknown;" ]
+}
+
+@test "get_crawled_semgrep_vulns returns nothing without a S22 log or file name" {
+  export S22_CSV_LOG="${CSV_DIR}/s22_php_check.csv"
+
+  run get_crawled_semgrep_vulns "a.php"
+  [ "${status}" -eq 0 ]
+  [ -z "${output}" ]
+
+  printf '%s\n' "/fw/www/a.php;external.semgrep-rules.php.lang.security.exec-use.exec-use;semgrep;unknown;" >"${S22_CSV_LOG}"
+  run get_crawled_semgrep_vulns ""
+  [ "${status}" -eq 0 ]
+  [ -z "${output}" ]
+}
