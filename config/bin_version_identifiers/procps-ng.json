@@ -6,6 +6,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "https://gitlab.com/procps-ng/procps"
+  ],
   "grep_commands": [
     "procps-ng\\ [0-9](\\.[0-9]+)+?$"
   ],

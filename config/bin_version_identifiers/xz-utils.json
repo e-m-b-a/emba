@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://tukaani.org/xz/"
+   ],
    "grep_commands": [
       "\\(XZ\\ Utils\\)\\ [0-9](\\.[0-9]+)+?$"
    ],

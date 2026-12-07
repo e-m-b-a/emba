@@ -7,6 +7,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "http://miniupnp.free.fr/"
+  ],
   "grep_commands": [
     "SERVER:.*UPnP\\/[0-9](\\.[0-9]+)+?\\ MiniUPnPd\\/[0-9](\\.[0-9]+)+?$",
     "^miniupnpd\\ [0-9](\\.[0-9]+)+?\\ "

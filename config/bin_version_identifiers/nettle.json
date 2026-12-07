@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://www.lysator.liu.se/~nisse/nettle/"
+   ],
    "grep_commands": [
       "nettle-hash\\ \\(nettle\\ [0-9](\\.[0-9]+)+?\\)$"
    ],

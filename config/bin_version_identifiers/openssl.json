@@ -6,6 +6,9 @@
   "licenses": [
     "OpenSSL OR Apache-2.0"
   ],
+  "links": [
+    "https://www.openssl.org/"
+  ],
   "grep_commands": [
     "^OpenSSL\\ [0-9](\\.[0-9]+)+(-[a-z]+)$",
     "^OpenSSL\\ [0-9](\\.[0-9]+)+(-[a-z]+)\\ ",

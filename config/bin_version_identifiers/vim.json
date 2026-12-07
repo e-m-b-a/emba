@@ -6,6 +6,9 @@
   "licenses": [
     "Vim"
   ],
+  "links": [
+    "https://www.vim.org/"
+  ],
   "grep_commands": [
     "VIM\\ -\\ Vi\\ IMproved\\ [0-9](\\.[0-9]+)+?\\ "
   ],
