@@ -674,7 +674,7 @@ web_access_crawler() {
     if [[ -f "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}-200ok.log" ]] && [[ -f "${LOG_DIR}"/s22_php_check/semgrep_php_results_xml.log ]]; then
       while read -r lWEB_PATH; do
         lWEB_NAME="$(basename "${lWEB_PATH}")"
-        mapfile -t lCRAWLED_VULNS_ARR < <(grep "${lWEB_NAME}.*semgrep-rules.php.lang.security" "${S22_CSV_LOG}" || true)
+        mapfile -t lCRAWLED_VULNS_ARR < <(get_crawled_semgrep_vulns "${lWEB_NAME}")
         for lC_VULN in "${lCRAWLED_VULNS_ARR[@]}"; do
           lVULN_NAME=$(cut -d ';' -f2 <<<"${lC_VULN}") # field 2
           lVULN_FILE="${lC_VULN/;*/}"
@@ -716,6 +716,18 @@ web_access_crawler() {
     print_output "[*] Finished web server crawling for ${ORANGE}${lIP_}:${lPORT_}${NC}."
   fi
   print_bar ""
+}
+
+# prints the S22 semgrep security findings for the php file with the crawled file name
+# the file name has to be the complete last path component of the S22 entry, a regex search for
+# a.php would also take data.php or a.php.bak
+get_crawled_semgrep_vulns() {
+  local lWEB_NAME="${1:-}"
+
+  if [[ -z "${lWEB_NAME}" ]] || ! [[ -f "${S22_CSV_LOG}" ]]; then
+    return 0
+  fi
+  grep -F -- "/${lWEB_NAME};" "${S22_CSV_LOG}" | grep -F "semgrep-rules.php.lang.security" || true
 }
 
 make_web_screenshot() {
