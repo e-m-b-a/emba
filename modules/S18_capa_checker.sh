@@ -94,12 +94,19 @@ capa_runner_fct() {
   lBIN_NAME="$(basename "${lBINARY}")"
   local lBIN_MD5=""
   local lCAPA_OPTS=()
+  local lP99_ENTRY=""
+  local lFILE_OUTPUT=""
 
-  if grep -q "${lBINARY}.*ELF" "${P99_CSV_LOG}"; then
+  # the binary path is the exact second field of the P99 entry (a regex or prefix match would also
+  # take /bin/foo.so for /bin/foo) and the file type is checked in the file output field only
+  lP99_ENTRY="$(grep -F -- ";${lBINARY};" "${P99_CSV_LOG}" | head -1 || true)"
+  lFILE_OUTPUT="$(cut -d ';' -f8 <<<"${lP99_ENTRY}")"
+
+  if [[ "${lFILE_OUTPUT}" == *"ELF"* ]]; then
     lCAPA_OPTS=("--os" "linux")
-  elif grep -q "${lBINARY}.*PE32" "${P99_CSV_LOG}"; then
+  elif [[ "${lFILE_OUTPUT}" == *"PE32"* ]]; then
     lCAPA_OPTS=("--os" "windows")
-  elif grep -q "${lBINARY}.*MSI" "${P99_CSV_LOG}"; then
+  elif [[ "${lFILE_OUTPUT}" == *"MSI"* ]]; then
     lCAPA_OPTS=("--os" "windows")
   else
     print_output "[-] No supported architecture identified for capa on $(print_path "${lBINARY}")" "no_log"
