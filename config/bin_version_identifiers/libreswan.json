@@ -6,6 +6,9 @@
    "licenses": [
       "GPL-2.0-only"
    ],
+   "links": [
+     "https://libreswan.org/"
+   ],
    "grep_commands": [
       "^Libreswan\\ [\\.0-9]+"
    ],
