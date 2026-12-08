@@ -182,6 +182,12 @@ set_defaults() {
   # if this changes this option can be adjusted in the scanning profile
   export SBOM_LIFECYCLE_PHASE="operations"
 
+  # F17 - enabled by default, can be disabled via scanning profile (set to 0):
+  # search the CVEs of all versions merged into one SBOM component, not only of the version kept
+  export F17_CHECK_ADDITIONAL_VERSIONS=1
+  # search the Internal Name of a Windows executable when its Product Name finds no CVE
+  export F17_INTERNAL_NAME_FALLBACK=1
+
   # binary dependency map - disabled by default, can be adjusted via scanning profile
   export EMBA_MAP_GENERATOR=0
   export MAX_MAP_FILES=1000 # maximum files to analyse and generate dependency map
