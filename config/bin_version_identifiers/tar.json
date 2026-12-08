@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://www.gnu.org/software/tar/"
+   ],
    "grep_commands": [
       "\\(GNU\\ tar\\)\\ [0-9](\\.[0-9]+)+?$"
    ],

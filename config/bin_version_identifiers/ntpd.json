@@ -6,6 +6,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "https://www.ntp.org/"
+  ],
   "grep_commands": [
     "ntpd\\ -\\ NTP\\ daemon\\ program\\ -\\ Ver\\.\\ [0-9](\\.[0-9]+)+?([a-z][0-9]+)?$",
     "ntpd\\ [0-9](\\.[0-9]+)+?(p[0-9]+)?\\ for\\ ",

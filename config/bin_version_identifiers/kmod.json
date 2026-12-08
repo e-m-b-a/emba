@@ -6,6 +6,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "https://github.com/kmod-project/kmod"
+  ],
   "grep_commands": [
     "^depmod\\ (version\\ )?[0-9](\\.[0-9]+)+?$",
     "^insmod\\ (version\\ )?[0-9](\\.[0-9]+)+?$",

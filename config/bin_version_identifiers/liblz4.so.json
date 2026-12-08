@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://github.com/lz4/lz4"
+   ],
    "grep_commands": [
       "'\"^LZ4_freeStreamHC$\"AND\"^liblz4.so.1$\"AND\"^[0-9](\\.[0-9]{1,2}){1,3}$\"'"
    ],

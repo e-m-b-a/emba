@@ -6,6 +6,9 @@
    "licenses": [
       "BSD-2-Clause"
    ],
+   "links": [
+      "https://nginx.org/"
+   ],
    "grep_commands": [
       "^nginx\\ version:\\ nginx\\/[0-9](\\.[0-9]+)+?$"
    ],

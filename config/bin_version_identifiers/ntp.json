@@ -6,6 +6,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "https://www.ntp.org/"
+  ],
   "grep_commands": [
     "^ntp-keygen\\ [0-9](\\.[0-9]+)+?",
     "^ntpdc\\ .*\\ Ver\\.\\ [0-9](\\.[0-9]+)+?$",

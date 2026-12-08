@@ -6,6 +6,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "https://github.com/xelerance/xl2tpd"
+  ],
   "grep_commands": [
     "xl2tpd\\ server\\ version\\ xl2tpd-[0-9](\\.[0-9]+)+?$",
     "xl2tpd\\ version:\\ \\ xl2tpd-[0-9](\\.[0-9]+)+?$",

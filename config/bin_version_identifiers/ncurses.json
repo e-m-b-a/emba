@@ -6,6 +6,9 @@
    "licenses": [
       "X11"
    ],
+   "links": [
+      "https://invisible-island.net/ncurses/"
+   ],
    "grep_commands": [
       "ncurses\\ [0-9](\\.[0-9]+)+?"
    ],
