@@ -96,6 +96,12 @@ teardown() {
   [[ "${result}" == "pkg:deb/ubuntu/bash@5.0?arch=amd64&distro=ubuntu" ]]
 }
 
+@test "build_purl_identifier starts the distro qualifier with ? for an unknown (NA) arch" {
+  # the S08 submodules pass "${lAPP_ARCH:-NA}" if no architecture was identified
+  result="$(build_purl_identifier "debian-12" "npm" "lodash" "4.17.21" "NA")"
+  [ "${result}" = "pkg:npm/debian/lodash@4.17.21?distro=debian-12" ]
+}
+
 @test "get_confidence_string maps 1 to very-low" {
   result="$(get_confidence_string 1)"
   [ "${result}" = "very-low" ]

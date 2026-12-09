@@ -408,7 +408,8 @@ build_purl_identifier() {
     lPURL_IDENTIFIER+="?arch=${lAPP_ARCH//\ /-}"
   fi
   if [[ "${lOS_IDENTIFIED}" != "generic" && "${lOS_IDENTIFIED}" != *"-based" ]]; then
-    if [[ -n "${lAPP_ARCH}" ]]; then
+    # ?arch= is only added for a known architecture - otherwise distro is the first qualifier
+    if [[ -n "${lAPP_ARCH}" && "${lAPP_ARCH}" != "NA" ]]; then
       lPURL_IDENTIFIER+="&"
     else
       lPURL_IDENTIFIER+="?"
