@@ -667,7 +667,9 @@ generate_report_file() {
 
     # submodule title anchor links
     if (grep -a -q -E '^[-]{65}$' "${lTMP_FILE}"); then
-      readarray -t lSUBMODUL_NAMES_ARR < <(grep -a -E -B 1 '^[-]{65}$' "${lTMP_FILE}" | sed -E '\@[-]{65}@d' | grep -a -v "^--")
+      # modules like P35 print the same sub-module title for every analysed file. Every title is only handled once,
+      # otherwise the anchor below gets nested into the title lines again for every duplicate
+      readarray -t lSUBMODUL_NAMES_ARR < <(grep -a -E -B 1 '^[-]{65}$' "${lTMP_FILE}" | sed -E '\@[-]{65}@d' | grep -a -v "^--" | awk '!lSEEN_ARR[$0]++')
       for lSUBMODUL_NAME in "${lSUBMODUL_NAMES_ARR[@]}"; do
         if [[ -n "${lSUBMODUL_NAME}" ]]; then
           lSUBMODUL_NAME="$(strip_color_tags "${lSUBMODUL_NAME}" | cut -d" " -f 2-)"

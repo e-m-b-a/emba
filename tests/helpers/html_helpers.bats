@@ -53,3 +53,28 @@ teardown() {
   result="$(strip_color_tags $'\033[1mBOLD\033[0m')"
   [ "${result}" = "BOLD" ]
 }
+
+@test "generate_report_file anchors a repeated sub-module title only once" {
+  print_debug() { :; }
+  wait_for_pid() { :; }
+  export ABS_HTML_PATH="${LOG_DIR}/html-report"
+  local lREPORT_FILE="${LOG_DIR}/p35_uefi_extractor.txt"
+  local lHTML_FILE="${ABS_HTML_PATH}/p35_uefi_extractor.html"
+  local lSEPARATOR="-----------------------------------------------------------------"
+  local lFILE_ID=""
+  mkdir -p "${ABS_HTML_PATH}"
+
+  # P35 prints the "UEFI firmware-parser analysis" sub-module title for every analysed UEFI file
+  for lFILE_ID in 1 2 3; do
+    printf '\n%s\n%s\n[*] Analysed UEFI file %s\n' \
+      $'\033[0;34m==>\033[0m \033[0;36mUEFI firmware-parser analysis\033[0m' "${lSEPARATOR}" "${lFILE_ID}" >>"${lREPORT_FILE}"
+  done
+
+  cd "${INVOCATION_PATH}"
+  generate_report_file "${lREPORT_FILE}"
+
+  # one anchor per title line (the anchor was nested once more for every duplicate) and one navigation link
+  [ "$(grep -o 'id="uefifirmwareparseranalysis"' "${lHTML_FILE}" | wc -l)" -eq 3 ]
+  [ "$(grep -c '<a id="uefifirmwareparseranalysis">UEFI firmware-parser analysis</a>' "${lHTML_FILE}")" -eq 3 ]
+  [ "$(grep -o 'href="#uefifirmwareparseranalysis"' "${lHTML_FILE}" | wc -l)" -eq 1 ]
+}
