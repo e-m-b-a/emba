@@ -33,8 +33,8 @@ S40_weak_perm_check() {
   local lLINE=""
   local lSETUID_NAME=""
   local lGTFO_LINK=""
-  local lETC_ARR=""
-  lETC_ARR=("$(mod_path "/ETC_PATHS")")
+  local lETC_ARR=()
+  mapfile -t lETC_ARR < <(mod_path "/ETC_PATHS")
 
   # shellcheck disable=SC2016
   readarray -t lSETUID_FILES_ARR < <(find "${FIRMWARE_PATH}" "${EXCL_FIND[@]}" -xdev -type f -user root -perm -4000 -print0 2>/dev/null | xargs -r -0 -P 16 -n 1 sh -c 'md5sum "$1"' _ | sort -u -k1,1 | cut -d\  -f3 || true)
@@ -47,11 +47,11 @@ S40_weak_perm_check() {
   # shellcheck disable=SC2016
   readarray -t lWEAK_SHADOW_FILES_ARR < <(find "${lETC_ARR[@]}" "${EXCL_FIND[@]}" -xdev -type f -iname "shadow*" -perm -600 ! -perm 600 -print0 2>/dev/null | xargs -r -0 -P 16 -n 1 sh -c 'md5sum "$1"' _ | sort -u -k1,1 | cut -d\  -f3 || true)
 
-  lETC_ARR=("$(mod_path "/ETC_PATHS/rc.d")")
+  mapfile -t lETC_ARR < <(mod_path "/ETC_PATHS/rc.d")
   # This check is based on source code from LinEnum: https://github.com/rebootuser/LinEnum/blob/master/LinEnum.s
   # shellcheck disable=SC2016
   readarray -t lWEAK_RC_FILES_ARR < <(find "${lETC_ARR[@]}" "${EXCL_FIND[@]}" -xdev \! -uid 0 -type f -print0 2>/dev/null | xargs -r -0 -P 16 -n 1 sh -c 'md5sum "$1"' _ | sort -u -k1,1 | cut -d\  -f3 || true)
-  lETC_ARR=("$(mod_path "/ETC_PATHS/init.d")")
+  mapfile -t lETC_ARR < <(mod_path "/ETC_PATHS/init.d")
   # This check is based on source code from LinEnum: https://github.com/rebootuser/LinEnum/blob/master/LinEnum.s
   # shellcheck disable=SC2016
   readarray -t lWEAK_INIT_FILES_ARR < <(find "${lETC_ARR[@]}" "${EXCL_FIND[@]}" -xdev \! -uid 0 -type f -print0 2>/dev/null | xargs -r -0 -P 16 -n 1 sh -c 'md5sum "$1"' _ | sort -u -k1,1 | cut -d\  -f3 || true)

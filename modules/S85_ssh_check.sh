@@ -172,6 +172,7 @@ check_squid() {
   sub_module_title "Check squid"
   local lSQUID_FILE=""
   local lCHECK=0
+  local lCONF_FOUND=0
   local lSQUID_E=""
   local lSQUID_PATHS_ARR=()
 
@@ -183,7 +184,8 @@ check_squid() {
   done < <(grep "squid" "${P99_CSV_LOG}" | grep ";ELF" || true)
   [[ "${SQUID_VUL_CNT}" -eq 0 ]] && print_output "[-] No possible squid executable found"
 
-  local lSQUID_DAEMON_CONFIG_LOCS_ARR=("/ETC_PATHS" "/ETC_PATHS/squid" "/ETC_PATHS/squid3" "/usr/local/etc/squid" "/usr/local/squid/etc")
+  # /usr/local/etc and /usr/local/squid/etc are part of ETC_PATHS
+  local lSQUID_DAEMON_CONFIG_LOCS_ARR=("/ETC_PATHS" "/ETC_PATHS/squid" "/ETC_PATHS/squid3")
   mapfile -t lSQUID_PATHS_ARR < <(mod_path_array "${lSQUID_DAEMON_CONFIG_LOCS_ARR[@]}")
   if [[ "${lSQUID_PATHS_ARR[0]-}" == "C_N_F" ]]; then
     print_output "[!] Config not found"
@@ -202,6 +204,7 @@ check_squid() {
         ((SQUID_VUL_CNT += 1))
       fi
       if [[ ${lCHECK} -eq 1 ]]; then
+        lCONF_FOUND=1
         print_output "[*] Check external access control list type:"
         print_output "$(indent "$(grep -r "^external_acl_type" "${lSQUID_E}" || true)")"
         print_output "[*] Check access control list:"
@@ -209,5 +212,5 @@ check_squid() {
       fi
     done
   fi
-  if [[ ${lCHECK} -eq 0 ]]; then print_output "[-] No squid configuration found."; fi
+  if [[ ${lCONF_FOUND} -eq 0 ]]; then print_output "[-] No squid configuration found."; fi
 }

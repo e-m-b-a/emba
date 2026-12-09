@@ -324,17 +324,19 @@ mod_path() {
     done
   done
 
-  echo "${lRET_PATHS_ARR[@]}"
+  # one path per line - the modules read the output via mapfile
+  printf '%s\n' "${lRET_PATHS_ARR[@]}"
 }
 
 mod_path_array() {
-  local lRET_PATHS_ARR=()
+  local lM_PATHS_ARR=()
   local lM_PATH=""
 
-  for lM_PATH in ${1}; do
-    lRET_PATHS_ARR=("${lRET_PATHS_ARR[@]}" "$(mod_path "${lM_PATH}")")
+  # the paths come as multiple arguments or as one argument with one path per line (config_list)
+  mapfile -t lM_PATHS_ARR < <(printf '%s\n' "$@")
+  for lM_PATH in "${lM_PATHS_ARR[@]}"; do
+    mod_path "${lM_PATH}"
   done
-  echo "${lRET_PATHS_ARR[@]}"
 }
 
 create_log_dir() {
