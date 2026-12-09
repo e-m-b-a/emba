@@ -504,7 +504,7 @@ strip_color_tags() {
 # titles like "PHP script vulnerabilities (progpilot)" have to match literally in a sed -E pattern
 # (with @ as delimiter) - otherwise e.g. the parentheses are handled as a group and the title is not found
 escape_sed_pattern() {
-  sed -e 's/[][\.*^(){}+?|@$]/\\&/g' <<<"${1:-}"
+  sed -e 's/[][\.*^{}()+?|@$]/\\&/g' <<<"${1:-}"
 }
 
 # & (e.g. from &amp;), \ and the delimiter @ have to be inserted literally in a sed replacement
