@@ -501,6 +501,17 @@ strip_color_tags() {
   echo "${1:-}" | sed 's@\x1b\[[0-9;]*m@@g' | tr -d '\000-\010\013\014\016-\037'
 }
 
+# titles like "PHP script vulnerabilities (progpilot)" have to match literally in a sed -E pattern
+# (with @ as delimiter) - otherwise e.g. the parentheses are handled as a group and the title is not found
+escape_sed_pattern() {
+  sed -e 's/[][\.*^{}()+?|@$]/\\&/g' <<<"${1:-}"
+}
+
+# & (e.g. from &amp;), \ and the delimiter @ have to be inserted literally in a sed replacement
+escape_sed_replacement() {
+  sed -e 's/[\&@]/\\&/g' <<<"${1:-}"
+}
+
 # often we have additional information, like exploits or cve's
 generate_info_file() {
   local lINFO_FILE=${1:-}
@@ -656,12 +667,12 @@ generate_report_file() {
         # add anchor to file
         lA_MODUL_NAME="$(echo "${lMODUL_NAME}" | sed -e "s@\ @_@g" | tr "[:upper:]" "[:lower:]")"
         lLINE="$(sed -e "s@ANCHOR@${lA_MODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""${lMODUL_NAME}""${LINK_END}"
-        sed -i -E "s@${lMODUL_NAME}@${lLINE}@" "${lTMP_FILE}" || true
+        sed -i -E "s@$(escape_sed_pattern "${lMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
         # add link to index navigation
         add_link_to_index "${lHTML_FILE}" "${lMODUL_NAME}"
         # add module anchor to navigation
         NAV_LINK="$(sed -e "s@LINK@#${lA_MODUL_NAME}@g" <<<"${MODUL_LINK}")"
-        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""${lMODUL_NAME}""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""$(escape_sed_replacement "${lMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
       fi
     fi
 
@@ -675,10 +686,10 @@ generate_report_file() {
           lSUBMODUL_NAME="$(strip_color_tags "${lSUBMODUL_NAME}" | cut -d" " -f 2-)"
           lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e "s@[^a-zA-Z0-9]@@g" | tr "[:upper:]" "[:lower:]")"
           lLINE="$(sed -e "s@ANCHOR@${lA_SUBMODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""${lSUBMODUL_NAME}""${LINK_END}"
-          sed -i -E "s@${lSUBMODUL_NAME}@${lLINE}@" "${lTMP_FILE}" || true
+          sed -i -E "s@$(escape_sed_pattern "${lSUBMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
           # Add anchor to file
           lSUB_NAV_LINK="$(sed -e "s@LINK@#${lA_SUBMODUL_NAME}@g" <<<"${SUBMODUL_LINK}")"
-          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${lSUB_NAV_LINK}""${lSUBMODUL_NAME}""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${lSUB_NAV_LINK}""$(escape_sed_replacement "${lSUBMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
         fi
       done
     fi
