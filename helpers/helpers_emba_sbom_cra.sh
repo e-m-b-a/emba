@@ -492,6 +492,11 @@ cra_resolve_pacman() {
   return 1
 }
 
+cra_pypi_fetch() {
+  local lURL="${1:-}"
+  curl -fsS --connect-timeout 5 --max-time 15 "${lURL}" 2>/dev/null || true
+}
+
 cra_resolve_pypi() {
   local lAPP_NAME="${1:-}"
   local lAPP_VERS="${2:-}"
@@ -501,10 +506,19 @@ cra_resolve_pypi() {
   mkdir -p "${lCACHE_DIR}"
   local lLICENSE_EXPR=""
   local lLICENSE_TOKEN=""
+  local lRETRY=0
 
   if [[ ! -s "${lCACHE_FILE}" ]]; then
-    lPYPI_JSON="$(curl -fsS --connect-timeout 5 --max-time 15 "https://pypi.org/pypi/${lAPP_NAME}/${lAPP_VERS}/json" 2>/dev/null || true)"
-    [[ -z "${lPYPI_JSON}" ]] && lPYPI_JSON="$(curl -fsS --connect-timeout 5 --max-time 15 "https://pypi.org/pypi/${lAPP_NAME}/json" 2>/dev/null || true)"
+    lPYPI_JSON="$(cra_pypi_fetch "https://pypi.org/pypi/${lAPP_NAME}/${lAPP_VERS}/json")"
+    [[ -z "${lPYPI_JSON}" ]] && lPYPI_JSON="$(cra_pypi_fetch "https://pypi.org/pypi/${lAPP_NAME}/json")"
+    # PyPI rate limits sequential scans - one bounded retry before giving up
+    if [[ -z "${lPYPI_JSON}" ]]; then
+      for ((lRETRY = 0; lRETRY < 2; lRETRY++)); do
+        sleep 1
+        lPYPI_JSON="$(cra_pypi_fetch "https://pypi.org/pypi/${lAPP_NAME}/${lAPP_VERS}/json")"
+        [[ -n "${lPYPI_JSON}" ]] && break
+      done
+    fi
     [[ -z "${lPYPI_JSON}" ]] && return 1
     # only cache responses that are valid JSON - partial downloads are discarded
     if echo "${lPYPI_JSON}" | jq -e . >/dev/null 2>&1; then
