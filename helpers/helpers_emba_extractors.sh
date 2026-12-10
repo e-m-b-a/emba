@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Mihai Macarie
 
 # Description: Multiple useful helpers used in the extraction process
 
@@ -56,6 +57,11 @@ binwalker_matryoshka() {
     mkdir -p -- "${lOUTPUT_DIR_BINWALK}"
   fi
 
-  timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -c -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
+  # The "-c" flag was removed from the binwalk invocation. With binwalk v2 it enabled CSV logging
+  # which EMBA never consumed. With binwalk-ng (v3) the same short flag enables data carving which
+  # writes all known and unknown data blocks of every analyzed file to disk on every recursion level.
+  # This produces a huge amount of useless files and slows down the complete extraction and the
+  # following backend population massively.
+  timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
   print_ln
 }
