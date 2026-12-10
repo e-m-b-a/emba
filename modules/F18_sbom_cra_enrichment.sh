@@ -71,6 +71,7 @@ F18_sbom_cra_enrichment() {
   local lSPDX_ID=""
   local lLIC_ENTRIES_ARR=()
   local lLIC_ENTRY=""
+  local lEXCEPTION_PROPS_JSON=""
   local lLICENSES_JSON=""
   local lENRICHED_CNT=0
   local lFAIL_CNT=0
@@ -85,6 +86,8 @@ F18_sbom_cra_enrichment() {
   local lCOMP_LICENSES=0
   local lDEP_REPAIRED=0
   local lDEP_DROPPED=0
+  local lDEP_BEFORE=0
+  local lDEP_AFTER=0
   local lSBOM_TMP=""
 
   if ! command -v jq >/dev/null; then
@@ -120,7 +123,7 @@ F18_sbom_cra_enrichment() {
     lAPP_VERS="${lAPP_VERS%%&*}"
     lAPP_ARCH="$(echo "${lVERS_QUALIFIERS}" | sed -n 's/.*arch=\([^&]*\).*/\1/p')"
     lAPP_DISTRO="$(echo "${lVERS_QUALIFIERS}" | sed -n 's/.*distro=\([^&]*\).*/\1/p')"
-    if [[ -z "${lAPP_NAME}" || -z "${lAPP_VERS}" ]]; then
+    if [[ -z "${lAPP_NAME}" || -z "${lAPP_VERS}" || -z "${lBOM_REF}" ]]; then
       lSKIP_CNT=$((lSKIP_CNT + 1))
       continue
     fi
@@ -150,8 +153,9 @@ F18_sbom_cra_enrichment() {
 
     lLIC_ENTRIES_ARR=()
     if [[ -n "${lLICENSE_EXPR}" ]]; then
-      # an SPDX expression carries its operators - keep it intact
-      lLIC_ENTRY="$(jq -cn --arg lEXPR "${lLICENSE_EXPR}" '{license:{expression:$lEXPR}}')"
+      # an SPDX expression carries its operators - keep it intact.
+      # CycloneDX expects the expression as a direct licenses array item
+      lLIC_ENTRY="$(jq -cn --arg lEXPR "${lLICENSE_EXPR}" '{expression:$lEXPR}')"
       lLIC_ENTRIES_ARR+=("${lLIC_ENTRY}")
     fi
     for lLICENSE_TOKEN in "${lLICENSE_TOKENS_ARR[@]}"; do
@@ -200,11 +204,11 @@ F18_sbom_cra_enrichment() {
                     [ if $lPRODUCT != "" then {name:"ema:cra:product", value:$lPRODUCT} else empty end ] +
                     [ if $lPRODUCT_VERS != "" then {name:"ema:cra:product-version", value:$lPRODUCT_VERS} else empty end ] |
      (.components // []) as $lCOMPONENTS |
-     (INDEX($lCOMPONENTS[] | select(.name != null); .name)) as $lNAME_IDX |
+     (reduce $lCOMPONENTS[] as $lC ({}; .[$lC.name] = ((.[$lC.name] // []) + [$lC["bom-ref"]])) | map_values(if length == 1 then .[0] else null end)) as $lNAME_IDX |
      (.dependencies // []) as $lDEPS |
      .dependencies = [ $lDEPS[] | if ((.dependsOn // []) | length) > 0 then
-        .dependsOn = ([ .dependsOn[] | if test(".*-NO_VALID_REF-(.*)$") then
-          (capture(".*-NO_VALID_REF-(?<lN>.*)$").lN as $lREF_NAME | ($lNAME_IDX[$lREF_NAME]["bom-ref"] // ""))
+        .dependsOn = ([ .dependsOn[] | if (type == "string") and test(".*-NO_VALID_REF-(.*)$") then
+          (capture(".*-NO_VALID_REF-(?<lN>.*)$").lN as $lREF_NAME | ($lNAME_IDX[$lREF_NAME] // ""))
         else . end ] | map(select(. != "")))
       else . end ] |
      .components |= map(. as $lC | ($lIDX[($lC["bom-ref"] // "")] // {}) as $lE |
@@ -220,7 +224,10 @@ F18_sbom_cra_enrichment() {
     return
   fi
 
-  lDEP_REPAIRED=$(jq -r '[.dependencies[]?.dependsOn[]?] | length' "${lSBOM_OUT_JSON}")
+  # the repair count is the difference of dangling references before and after
+  lDEP_BEFORE=$(jq -r '[.dependencies[]?.dependsOn[]? | select(type == "string" and test(".*-NO_VALID_REF-"))] | length' "${lSBOM_JSON}" 2>/dev/null || echo 0)
+  lDEP_AFTER=$(jq -r '[.dependencies[]?.dependsOn[]? | select(type == "string" and test(".*-NO_VALID_REF-"))] | length' "${lSBOM_OUT_JSON}" 2>/dev/null || echo 0)
+  lDEP_REPAIRED=$((lDEP_BEFORE - lDEP_AFTER))
   lDEP_DROPPED=$(jq -r '[.dependencies[]? | select(((.dependsOn // []) | length) == 0)] | length' "${lSBOM_OUT_JSON}")
 
   if [[ -f "${lVEX_SBOM}" ]]; then

@@ -13,6 +13,7 @@
 # shellcheck disable=SC1091,SC2016,SC2034,SC2317
 
 load ../setup.bash
+bats_require_minimum_version 1.5.0
 
 setup() {
   setup_emba_test_env
@@ -273,6 +274,103 @@ EOF
 
   [ "$(jq -r '.components[] | select(.name == "adduser") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "MIT" ]
   [ ! -s "${CURL_CALLS}" ]
+}
+
+@test "F18 tokenizes uppercase AND/OR operators in deb copyright files" {
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-adduser", "type": "library", "name": "adduser", "version": "3.134", "purl": "pkg:deb/debian/adduser@3.134?arch=all&distro=debian-12", "supplier": {"name": "Unknown"}}
+  ]
+}
+EOF
+  cat >"${TMP_DIR}/bin/curl" <<'EOF'
+#!/bin/bash
+lOUT=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "-o" ]]; then lOUT="$2"; shift 2; continue; fi
+  shift
+done
+printf '%s
+' 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/' 'Files: *' 'License: MIT OR GPL-2.0-only' >"${lOUT}"
+exit 0
+EOF
+  chmod 755 "${TMP_DIR}/bin/curl"
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "adduser") | [.licenses[].license.id] | join(",")' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-2.0-only,MIT" ]
+  [ -z "$(jq -r '.components[] | select(.name == "adduser") | .licenses[] | select(.license.name == "OR") | .license.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" ]
+}
+
+@test "F18 resolves the opkg architecture from the queried package record" {
+  mkdir -p "${LOG_DIR}/firmware/usr/lib/opkg"
+  printf '%s
+' 'Package: base-files' 'Architecture: all' '' 'Package: test-pkg' 'Architecture: mipsel_24kc' '' >"${LOG_DIR}/firmware/usr/lib/opkg/status"
+  cat >"${TMP_DIR}/bin/curl" <<'EOF'
+#!/bin/bash
+echo "$@" >>"${CURL_CALLS}"
+lOUT=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "-o" ]]; then lOUT="$2"; shift 2; continue; fi
+  shift
+done
+printf '%s
+' 'Package: test-pkg' 'License: MIT' >"${lOUT}"
+exit 0
+EOF
+  chmod 755 "${TMP_DIR}/bin/curl"
+
+  local lRESULT=""
+  lRESULT="$(cra_resolve_opkg openwrt-23.05 test-pkg "" "${LOG_DIR}/firmware" "${TMP_DIR}/cache" || true)"
+
+  [[ "${lRESULT}" == *"license=MIT"* ]]
+  grep -Fq "mipsel_24kc" "${CURL_CALLS}"
+  run ! grep -Fq "/all/packages" "${CURL_CALLS}"
+}
+
+@test "F18 emits PyPI expressions as CycloneDX license expressions" {
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-requests", "type": "library", "name": "requests", "version": "2.31.0", "purl": "pkg:pypi/debian/requests@2.31.0&distro=debian-12", "supplier": {"name": "Unknown"}}
+  ]
+}
+EOF
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "requests") | .licenses[0].expression' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "MIT OR Apache-2.0" ]
+}
+
+@test "F18 handles free-text PyPI license values as license names" {
+  cat >"${TMP_DIR}/bin/curl" <<'EOF'
+#!/bin/bash
+lOUT=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "-o" ]]; then lOUT="$2"; shift 2; continue; fi
+  shift
+done
+if [[ -n "${lOUT}" ]]; then
+  printf '%s
+' '{"info":{"license":"MIT License"}}' >"${lOUT}"
+else
+  printf '%s
+' '{"info":{"license":"MIT License"}}'
+fi
+exit 0
+EOF
+  chmod 755 "${TMP_DIR}/bin/curl"
+
+  local lRESULT=""
+  lRESULT="$(cra_resolve_pypi freetext 1.0 "${TMP_DIR}/cache" || true)"
+
+  [[ "${lRESULT}" == *"license=MIT License"* ]]
+  [[ "${lRESULT}" != *"license_expr="* ]]
 }
 
 @test "F18 keeps the dependency repair and report when no component is enriched" {
