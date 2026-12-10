@@ -62,6 +62,8 @@ binwalker_matryoshka() {
   # writes all known and unknown data blocks of every analyzed file to disk on every recursion level.
   # This produces a huge amount of useless files and slows down the complete extraction and the
   # following backend population massively.
-  timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
+  # The verbose extraction output is only written to the binwalk log file. RUST_LOG enables the
+  # binwalk-ng progress status on stderr which is still visible on the terminal.
+  RUST_LOG=info timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" >/dev/null || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
   print_ln
 }
