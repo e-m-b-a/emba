@@ -65,6 +65,9 @@ F18_sbom_cra_enrichment() {
   local lSUPPLIER=""
   local lLICENSE_TOKEN=""
   local lLICENSE_TOKENS_ARR=()
+  local lEXCEPTIONS_ARR=()
+  local lLICENSE_EXPR=""
+  local lEXCEPTION=""
   local lSPDX_ID=""
   local lLIC_ENTRIES_ARR=()
   local lLIC_ENTRY=""
@@ -131,17 +134,26 @@ F18_sbom_cra_enrichment() {
     lSOURCE=""
     lSUPPLIER=""
     lLICENSE_TOKENS_ARR=()
+    lEXCEPTIONS_ARR=()
+    lLICENSE_EXPR=""
     for lRESOLVER_LINE in "${lRESOLVER_OUT_ARR[@]}"; do
       [[ "${lRESOLVER_LINE}" == source=* ]] && lSOURCE="${lRESOLVER_LINE#source=}"
       [[ "${lRESOLVER_LINE}" == supplier=* ]] && lSUPPLIER="${lRESOLVER_LINE#supplier=}"
       [[ "${lRESOLVER_LINE}" == license=* ]] && lLICENSE_TOKENS_ARR+=("${lRESOLVER_LINE#license=}")
+      [[ "${lRESOLVER_LINE}" == exception=* ]] && lEXCEPTIONS_ARR+=("${lRESOLVER_LINE#exception=}")
+      [[ "${lRESOLVER_LINE}" == license_expr=* ]] && lLICENSE_EXPR="${lRESOLVER_LINE#license_expr=}"
     done
-    if [[ "${#lLICENSE_TOKENS_ARR[@]}" -eq 0 ]]; then
+    if [[ "${#lLICENSE_TOKENS_ARR[@]}" -eq 0 && -z "${lLICENSE_EXPR}" ]]; then
       lFAIL_CNT=$((lFAIL_CNT + 1))
       continue
     fi
 
     lLIC_ENTRIES_ARR=()
+    if [[ -n "${lLICENSE_EXPR}" ]]; then
+      # an SPDX expression carries its operators - keep it intact
+      lLIC_ENTRY="$(jq -cn --arg lEXPR "${lLICENSE_EXPR}" '{license:{expression:$lEXPR}}')"
+      lLIC_ENTRIES_ARR+=("${lLIC_ENTRY}")
+    fi
     for lLICENSE_TOKEN in "${lLICENSE_TOKENS_ARR[@]}"; do
       lSPDX_ID=$(map_debian_license_shortname "${lLICENSE_TOKEN}")
       if [[ -n "${lSPDX_ID}" ]]; then
@@ -153,8 +165,13 @@ F18_sbom_cra_enrichment() {
     done
     lLICENSES_JSON="$(jq -cs '.' <<<"$(printf '%s\n' "${lLIC_ENTRIES_ARR[@]}")")"
 
-    if jq -n --arg lREF "${lBOM_REF}" --arg lSOURCE "${lSOURCE}" --arg lSUPPLIER "${lSUPPLIER}" --argjson lLICENSES "${lLICENSES_JSON}" \
-      '{ref:$lREF, licenses:$lLICENSES, supplier:{name:$lSUPPLIER}, properties:[{name:"ema:cra:license-source", value:$lSOURCE}]}' >>"${lMAP_FILE}"; then
+    lEXCEPTION_PROPS_JSON="[]"
+    for lEXCEPTION in "${lEXCEPTIONS_ARR[@]}"; do
+      lEXCEPTION_PROPS_JSON="$(jq -cn --arg lEXC "${lEXCEPTION}" --argjson lARR "${lEXCEPTION_PROPS_JSON}" '$lARR + [{name:"ema:cra:license-exception", value:$lEXC}]')"
+    done
+
+    if jq -n --arg lREF "${lBOM_REF}" --arg lSOURCE "${lSOURCE}" --arg lSUPPLIER "${lSUPPLIER}" --argjson lLICENSES "${lLICENSES_JSON}" --argjson lEXC_PROPS "${lEXCEPTION_PROPS_JSON}" \
+      '{ref:$lREF, licenses:$lLICENSES, supplier:{name:$lSUPPLIER}, properties:([{name:"ema:cra:license-source", value:$lSOURCE}] + $lEXC_PROPS)}' >>"${lMAP_FILE}"; then
       lENRICHED_CNT=$((lENRICHED_CNT + 1))
       print_dot
     else
@@ -163,11 +180,11 @@ F18_sbom_cra_enrichment() {
   done
 
   if [[ "${lENRICHED_CNT}" -eq 0 ]]; then
-    print_output "[-] No package components enriched" "no_log"
-    module_end_log "${FUNCNAME[0]}" 0
-    return
+    print_output "[-] No package components enriched - the dependency repair and the CRA report are still generated" "no_log"
   fi
 
+  # an empty map file keeps the merge working with zero enrichments
+  [[ -f "${lMAP_FILE}" ]] || : >"${lMAP_FILE}"
   lSBOM_TMP="$(mktemp "${TMP_DIR}/f18_sbom_merge.XXXXXX")" || return 1
   if jq --slurpfile lENRICH "${lMAP_FILE}" \
     --arg lENRICH_DATE "$(date -Iseconds)" \

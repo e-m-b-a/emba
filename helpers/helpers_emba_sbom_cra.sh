@@ -60,9 +60,13 @@ cra_resolve_deb() {
   local lMAINTAINER=""
   local lSTATUS_LINE=""
   local lCOPYRIGHT_FILE=""
+  local lLOCAL_COPYRIGHT_FILE=""
   local lSUPPLIER=""
   local lLICENSE_TOKEN=""
   local lDEP5_TOKENS=""
+  local lDEP5_LINE=""
+  local lDEP5_BASE=""
+  local lDEP5_EXCEPTION=""
 
   lSUPPLIER="Debian Project"
   [[ "${lOS_ID}" == "ubuntu" ]] && lSUPPLIER="Ubuntu"
@@ -70,14 +74,20 @@ cra_resolve_deb() {
   while IFS= read -r lSTATUS_LINE; do
     [[ "${lSTATUS_LINE}" == source=* ]] && lSRC_NAME="${lSTATUS_LINE#source=}"
     [[ "${lSTATUS_LINE}" == maintainer=* ]] && lMAINTAINER="${lSTATUS_LINE#maintainer=}"
-  done < <(cra_query_dpkg_status "${lAPP_NAME}" "${lROOT_PATH}" "${lSEARCH_ROOT}")
+  done < <(cra_query_dpkg_status "${lAPP_NAME}" "${lROOT_PATH}" "${lSEARCH_ROOT}" "${lCACHE_DIR}")
   [[ -z "${lSRC_NAME}" ]] && lSRC_NAME="${lAPP_NAME}"
   [[ -n "${lMAINTAINER}" ]] && lSUPPLIER="${lMAINTAINER}"
 
-  lCOPYRIGHT_FILE="${lCACHE_DIR}/${lOS_ID}_${lSRC_NAME}_${lAPP_VERS}_copyright"
-  if [[ ! -f "${lCOPYRIGHT_FILE}" ]]; then
-    if ! cra_fetch_debian_copyright "${lOS_ID}" "${lSRC_NAME}" "${lAPP_VERS}" "${lCOPYRIGHT_FILE}"; then
-      return 1
+  # offline first - the rootfs itself may ship the machine readable copyright file
+  lLOCAL_COPYRIGHT_FILE="$(find "${lSEARCH_ROOT}" -path "*/usr/share/doc/${lAPP_NAME}/copyright" -type f 2>/dev/null | head -n1 || true)"
+  if [[ -s "${lLOCAL_COPYRIGHT_FILE}" ]]; then
+    lCOPYRIGHT_FILE="${lLOCAL_COPYRIGHT_FILE}"
+  else
+    lCOPYRIGHT_FILE="${lCACHE_DIR}/${lOS_ID}_${lSRC_NAME}_${lAPP_VERS}_copyright"
+    if [[ ! -f "${lCOPYRIGHT_FILE}" ]]; then
+      if ! cra_fetch_debian_copyright "${lOS_ID}" "${lSRC_NAME}" "${lAPP_VERS}" "${lCOPYRIGHT_FILE}"; then
+        return 1
+      fi
     fi
   fi
   if [[ ! -s "${lCOPYRIGHT_FILE}" ]]; then
@@ -86,7 +96,18 @@ cra_resolve_deb() {
 
   echo "source=debian-copyright"
   echo "supplier=${lSUPPLIER}"
-  lDEP5_TOKENS="$(grep -h "^License:" "${lCOPYRIGHT_FILE}" | sed 's/^License:[[:space:]]*//' | sed 's/ with .*//' | tr -d '"' | sed 's/ and /\n/g; s/ or /\n/g' | sed 's/[[:space:]]*,[[:space:]]*/\n/g' | sed '/^$/d' | sort -u || true)"
+  lDEP5_TOKENS=""
+  while IFS= read -r lDEP5_LINE; do
+    lDEP5_BASE="${lDEP5_LINE}"
+    lDEP5_EXCEPTION=""
+    if [[ "${lDEP5_LINE}" == *" with "* ]]; then
+      lDEP5_BASE="${lDEP5_LINE%% with *}"
+      lDEP5_EXCEPTION="${lDEP5_LINE#* with }"
+      echo "exception=${lDEP5_EXCEPTION}"
+    fi
+    lDEP5_TOKENS+="$(echo "${lDEP5_BASE}" | tr -d '"' | sed 's/ and /\n/g; s/ or /\n/g' | sed 's/[[:space:]]*,[[:space:]]*/\n/g' | sed '/^$/d')"$'\n'
+  done < <(grep -h "^License:" "${lCOPYRIGHT_FILE}" | sed 's/^License:[[:space:]]*//' || true)
+  lDEP5_TOKENS="$(echo "${lDEP5_TOKENS}" | sed '/^$/d' | sort -u)"
   if [[ -n "${lDEP5_TOKENS}" ]]; then
     while IFS= read -r lLICENSE_TOKEN; do
       [[ -n "${lLICENSE_TOKEN}" ]] && echo "license=${lLICENSE_TOKEN}"
@@ -104,15 +125,23 @@ cra_query_dpkg_status() {
   local lAPP_NAME="${1:-}"
   local lROOT_PATH="${2:-}"
   local lSEARCH_ROOT="${3:-}"
+  local lCACHE_DIR="${4:-}"
   local lDPKG_FILES_ARR=()
   local lDPKG_FILE=""
   local lDPKG_RECORD=""
+  local lDPKG_FILES_CACHE=""
 
-  # prefer the shallowest rootfs package database and fall back to the complete tree
-  if [[ -f "${lROOT_PATH}/var/lib/dpkg/status" ]]; then
-    lDPKG_FILES_ARR+=("${lROOT_PATH}/var/lib/dpkg/status")
+  # the complete tree is traversed once and the sorted status file list is
+  # memoized - the lookup itself is repeated for every component
+  lDPKG_FILES_CACHE="${lCACHE_DIR}/dpkg_status_files"
+  mkdir -p "${lCACHE_DIR}"
+  if [[ ! -s "${lDPKG_FILES_CACHE}" ]]; then
+    if [[ -f "${lROOT_PATH}/var/lib/dpkg/status" ]]; then
+      echo "${lROOT_PATH}/var/lib/dpkg/status" >"${lDPKG_FILES_CACHE}"
+    fi
+    find "${lSEARCH_ROOT}" -path "*/var/lib/dpkg/status" -type f 2>/dev/null | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- >>"${lDPKG_FILES_CACHE}" || true
   fi
-  mapfile -t -O "${#lDPKG_FILES_ARR[@]}" lDPKG_FILES_ARR < <(find "${lSEARCH_ROOT}" -path "*/var/lib/dpkg/status" -type f 2>/dev/null | awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- || true)
+  mapfile -t lDPKG_FILES_ARR <"${lDPKG_FILES_CACHE}"
   for lDPKG_FILE in "${lDPKG_FILES_ARR[@]}"; do
     lDPKG_RECORD="$(awk -v lPKG="${lAPP_NAME}" '
       /^Package: / { lCURRENT=$2; lSRC=""; lMAINT="" }
@@ -193,10 +222,15 @@ cra_parse_legacy_copyright() {
     lLICENSE_TOKEN="GPL"
   fi
   if [[ -n "${lLICENSE_TOKEN}" ]]; then
-    [[ "${lTEXT}" == *"version 2.1"* ]] && lVERSION="2.1"
-    [[ "${lTEXT}" == *"version 3"* ]] && lVERSION="3"
-    [[ "${lTEXT}" == *"version 2"* ]] && lVERSION="2"
-    [[ -z "${lVERSION}" ]] && lVERSION="2"
+    if [[ "${lTEXT}" == *"version 2.1"* ]]; then
+      lVERSION="2.1"
+    elif [[ "${lTEXT}" == *"version 3"* ]]; then
+      lVERSION="3"
+    elif [[ "${lTEXT}" == *"version 2"* ]]; then
+      lVERSION="2"
+    else
+      lVERSION="2"
+    fi
     [[ "${lTEXT}" == *"any later version"* || "${lTEXT}" == *"either version"* ]] && lLATER=1
     echo "license=${lLICENSE_TOKEN}-${lVERSION}.0$([[ ${lLATER} -eq 1 ]] && echo -or-later)"
     lEMITTED=1
@@ -337,8 +371,10 @@ cra_resolve_rpm() {
   command -v rpm >/dev/null || return 1
   lRPM_DB="$(find "${lROOT_PATH}" -path "*/var/lib/rpm" -type d 2>/dev/null | head -n1 || true)"
   [[ -d "${lRPM_DB}" ]] || lRPM_DB="$(find "${lSEARCH_ROOT}" -path "*/var/lib/rpm" -type d 2>/dev/null | head -n1 || true)"
+  [[ -d "${lRPM_DB}" ]] || lRPM_DB="$(find "${lSEARCH_ROOT}" -path "*/usr/lib/sysimage/rpm" -type d 2>/dev/null | head -n1 || true)"
   [[ -d "${lRPM_DB}" ]] || return 1
   lRPM_ROOT="${lRPM_DB%/var/lib/rpm}"
+  lRPM_ROOT="${lRPM_ROOT%/usr/lib/sysimage/rpm}"
   lRPM_LOOKUP_FILE="${lCACHE_DIR}/rpmdb_dump"
   if [[ ! -s "${lRPM_LOOKUP_FILE}" ]]; then
     lTMP_DUMP="$(mktemp "${TMP_DIR}/rpmdb.XXXXXX")" || return 1
@@ -350,7 +386,7 @@ cra_resolve_rpm() {
     fi
   fi
   if [[ -s "${lRPM_LOOKUP_FILE}" ]]; then
-    lRPM_RECORD="$(grep -m1 "^${lAPP_NAME}[[:space:]]" "${lRPM_LOOKUP_FILE}" || true)"
+    lRPM_RECORD="$(grep -m1 -F "${lAPP_NAME}"$'\t' "${lRPM_LOOKUP_FILE}" || true)"
     if [[ -n "${lRPM_RECORD}" ]]; then
       lRPM_LICENSE="${lRPM_RECORD#*$'\t'}"
       lRPM_VENDOR="${lRPM_LICENSE##*$'\t'}"
@@ -359,7 +395,7 @@ cra_resolve_rpm() {
       echo "supplier=${lRPM_VENDOR:-RPM distribution}"
       while IFS= read -r lLICENSE_TOKEN; do
         [[ -n "${lLICENSE_TOKEN}" ]] && echo "license=${lLICENSE_TOKEN}"
-      done < <(echo "${lRPM_LICENSE}" | sed 's/ASL 2\.0/Apache-2.0/g; s/Public Domain/public-domain/g' | tr ' ' '\n' | sed 's/(//g; s/)//g' | grep -Ev '^and$|^or$' | sed '/^$/d' | sort -u)
+      done < <(echo "${lRPM_LICENSE}" | sed 's/ASL 2\.0/Apache-2.0/g; s/Public Domain/public-domain/g' | tr ' ' '\n' | sed 's/(//g; s/)//g' | grep -Eiv '^and$|^or$' | sed '/^$/d' | sort -u)
       return 0
     fi
   fi
@@ -377,9 +413,16 @@ cra_resolve_opkg() {
   local lRECORD=""
   local lLICENSE_TOKEN=""
   local lTMP_INDEX=""
+  local lOPKG_STATUS=""
   mkdir -p "${lCACHE_DIR}"
 
   [[ "${lOPKG_RELEASE}" == "${lAPP_DISTRO}" ]] && lOPKG_RELEASE=""
+  # the S08 parsers do not populate the arch qualifier - resolve it offline from
+  # the extracted opkg status file
+  if [[ -z "${lAPP_ARCH}" ]]; then
+    lOPKG_STATUS="$(find "${lSEARCH_ROOT}" -path "*/usr/lib/opkg/status" -type f 2>/dev/null | head -n1 || true)"
+    [[ -s "${lOPKG_STATUS}" ]] && lAPP_ARCH="$(grep -m1 "^Architecture:" "${lOPKG_STATUS}" | cut -d' ' -f2 || true)"
+  fi
   [[ -z "${lOPKG_RELEASE}" || -z "${lAPP_ARCH}" ]] && return 1
   lINDEX_FILE="${lCACHE_DIR}/openwrt_packages_${lOPKG_RELEASE}_${lAPP_ARCH}"
   if [[ ! -s "${lINDEX_FILE}" ]]; then
@@ -463,7 +506,12 @@ cra_resolve_pypi() {
     lPYPI_JSON="$(curl -fsS --connect-timeout 5 --max-time 15 "https://pypi.org/pypi/${lAPP_NAME}/${lAPP_VERS}/json" 2>/dev/null || true)"
     [[ -z "${lPYPI_JSON}" ]] && lPYPI_JSON="$(curl -fsS --connect-timeout 5 --max-time 15 "https://pypi.org/pypi/${lAPP_NAME}/json" 2>/dev/null || true)"
     [[ -z "${lPYPI_JSON}" ]] && return 1
-    echo "${lPYPI_JSON}" >"${lCACHE_FILE}"
+    # only cache responses that are valid JSON - partial downloads are discarded
+    if echo "${lPYPI_JSON}" | jq -e . >/dev/null 2>&1; then
+      echo "${lPYPI_JSON}" >"${lCACHE_FILE}"
+    else
+      return 1
+    fi
   fi
   [[ -s "${lCACHE_FILE}" ]] || return 1
 
@@ -471,9 +519,8 @@ cra_resolve_pypi() {
   [[ -n "${lLICENSE_EXPR}" ]] || return 1
   echo "source=pypi-json"
   echo "supplier=PyPI"
-  while IFS= read -r lLICENSE_TOKEN; do
-    [[ -n "${lLICENSE_TOKEN}" ]] && echo "license=${lLICENSE_TOKEN}"
-  done < <(echo "${lLICENSE_EXPR}" | tr -d '"' | sed 's/ OR /\n/g; s/ AND /\n/g' | sed '/^$/d' | sort -u)
+  # keep the SPDX expression intact - the operators carry meaning and must not be dropped
+  echo "license_expr=${lLICENSE_EXPR}"
 }
 
 map_debian_license_shortname() {
@@ -481,12 +528,14 @@ map_debian_license_shortname() {
   local lSPDX_ID=""
   case "${lLICENSE_TOKEN}" in
   "GPL-1" | "GPL-1+") lSPDX_ID="GPL-1.0-or-later" ;;
-  "GPL-2") lSPDX_ID="GPL-2.0-only" ;;
-  "GPL-2+" | "GPL" | "GPLv2" | "GPLv2+") lSPDX_ID="GPL-2.0-or-later" ;;
+  "GPL-2" | "GPLv2") lSPDX_ID="GPL-2.0-only" ;;
+  "GPL-2+" | "GPL" | "GPLv2+") lSPDX_ID="GPL-2.0-or-later" ;;
   "GPL-3" | "GPLv3") lSPDX_ID="GPL-3.0-only" ;;
   "GPL-3+" | "GPLv3+") lSPDX_ID="GPL-3.0-or-later" ;;
-  "LGPL-2" | "LGPLv2" | "LGPLv2.1") lSPDX_ID="LGPL-2.1-only" ;;
-  "LGPL-2+" | "LGPL-2.1" | "LGPL-2.1+" | "LGPL" | "LGPLv2+" | "LGPLv2.1+") lSPDX_ID="LGPL-2.1-or-later" ;;
+  "LGPL-2" | "LGPLv2") lSPDX_ID="LGPL-2.0-only" ;;
+  "LGPL-2+" | "LGPL" | "LGPLv2+") lSPDX_ID="LGPL-2.0-or-later" ;;
+  "LGPL-2.1" | "LGPLv2.1") lSPDX_ID="LGPL-2.1-only" ;;
+  "LGPL-2.1+" | "LGPLv2.1+") lSPDX_ID="LGPL-2.1-or-later" ;;
   "LGPL-3" | "LGPLv3") lSPDX_ID="LGPL-3.0-only" ;;
   "LGPL-3+" | "LGPLv3+") lSPDX_ID="LGPL-3.0-or-later" ;;
   "MIT" | "Expat") lSPDX_ID="MIT" ;;

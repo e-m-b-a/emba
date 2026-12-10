@@ -213,8 +213,86 @@ EOF
   lRESULT="$(cra_resolve_pypi requests 2.31.0 "${TMP_DIR}/cache" || true)"
 
   [[ "${lRESULT}" == *"source=pypi-json"* ]]
-  [[ "${lRESULT}" == *"license=MIT"* ]]
-  [[ "${lRESULT}" == *"license=Apache-2.0"* ]]
+  [[ "${lRESULT}" == *"license_expr=MIT OR Apache-2.0"* ]]
+}
+
+@test "F18 maps Debian shortnames to correct SPDX terms" {
+  [ "$(map_debian_license_shortname "GPLv2")" = "GPL-2.0-only" ]
+  [ "$(map_debian_license_shortname "GPLv2+")" = "GPL-2.0-or-later" ]
+  [ "$(map_debian_license_shortname "LGPL-2")" = "LGPL-2.0-only" ]
+  [ "$(map_debian_license_shortname "LGPL-2.1")" = "LGPL-2.1-only" ]
+  [ "$(map_debian_license_shortname "LGPL-2.1+")" = "LGPL-2.1-or-later" ]
+  [ "$(map_debian_license_shortname "GPL-2.0-only")" = "GPL-2.0-only" ]
+  [ -z "$(map_debian_license_shortname "some-unknown-token")" ]
+}
+
+@test "F18 preserves license exceptions as component properties" {
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-adduser", "type": "library", "name": "adduser", "version": "3.134", "purl": "pkg:deb/debian/adduser@3.134?arch=all&distro=debian-12", "supplier": {"name": "Unknown"}}
+  ]
+}
+EOF
+  cat >"${TMP_DIR}/bin/curl" <<'EOF'
+#!/bin/bash
+lOUT=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "-o" ]]; then lOUT="$2"; shift 2; continue; fi
+  shift
+done
+printf '%s
+' 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/' 'Files: *' 'License: GPL-2+ with OpenSSL exception' >"${lOUT}"
+exit 0
+EOF
+  chmod 755 "${TMP_DIR}/bin/curl"
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "adduser") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-2.0-or-later" ]
+  [ "$(jq -r '.components[] | select(.name == "adduser") | .properties[] | select(.name == "ema:cra:license-exception") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "OpenSSL exception" ]
+}
+
+@test "F18 uses the offline rootfs copyright file before downloading" {
+  mkdir -p "${LOG_DIR}/firmware/usr/share/doc/adduser"
+  printf '%s
+' 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/' 'Files: *' 'License: MIT' >"${LOG_DIR}/firmware/usr/share/doc/adduser/copyright"
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-adduser", "type": "library", "name": "adduser", "version": "3.134", "purl": "pkg:deb/debian/adduser@3.134?arch=all&distro=debian-12", "supplier": {"name": "Unknown"}}
+  ]
+}
+EOF
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "adduser") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "MIT" ]
+  [ ! -s "${CURL_CALLS}" ]
+}
+
+@test "F18 keeps the dependency repair and report when no component is enriched" {
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-libc6", "type": "library", "name": "libc6", "version": "2.36"}
+  ],
+  "dependencies": [
+    {"ref": "ref-libc6", "dependsOn": ["78868d08-2040-4112-b1e6-ff6087295da9-NO_VALID_REF-libc6"]}
+  ]
+}
+EOF
+
+  F18_sbom_cra_enrichment
+
+  [ -f "${SBOM_LOG_PATH}/CRA_SBOM_report.md" ]
+  [ "$(jq -r '.dependencies[] | .dependsOn[0]' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "ref-libc6" ]
 }
 
 @test "F18 reports F17 VEX results in the CRA report" {
