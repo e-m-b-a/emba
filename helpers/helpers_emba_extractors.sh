@@ -63,7 +63,9 @@ binwalker_matryoshka() {
   # This produces a huge amount of useless files and slows down the complete extraction and the
   # following backend population massively.
   # The verbose extraction output is only written to the binwalk log file. RUST_LOG enables the
-  # binwalk-ng progress status on stderr which is still visible on the terminal.
-  RUST_LOG=info timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" >/dev/null || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
+  # binwalk-ng progress status on stderr which is still visible on the terminal. It is exported
+  # as a local variable to keep the EMBA variable scope check happy.
+  local -x RUST_LOG=info
+  timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" >/dev/null || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
   print_ln
 }
