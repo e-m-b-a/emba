@@ -224,6 +224,7 @@ EOF
   [ "$(map_debian_license_shortname "LGPL-2.1")" = "LGPL-2.1-only" ]
   [ "$(map_debian_license_shortname "LGPL-2.1+")" = "LGPL-2.1-or-later" ]
   [ "$(map_debian_license_shortname "GPL-2.0-only")" = "GPL-2.0-only" ]
+  [ "$(map_debian_license_shortname "Apache 2.0")" = "Apache-2.0" ]
   [ -z "$(map_debian_license_shortname "some-unknown-token")" ]
 }
 

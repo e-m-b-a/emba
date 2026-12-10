@@ -582,7 +582,7 @@ map_debian_license_shortname() {
   "BSD-3-clause" | "BSD-3-Clause") lSPDX_ID="BSD-3-Clause" ;;
   "BSD-4-clause" | "BSD-4-Clause") lSPDX_ID="BSD-4-Clause" ;;
   "ISC") lSPDX_ID="ISC" ;;
-  "Apache" | "Apache-2" | "Apache-2.0" | "ASL" | "ASL 2.0") lSPDX_ID="Apache-2.0" ;;
+  "Apache" | "Apache 2" | "Apache 2.0" | "Apache-2" | "Apache-2.0" | "ASL" | "ASL 2.0") lSPDX_ID="Apache-2.0" ;;
   "Artistic") lSPDX_ID="Artistic-1.0" ;;
   "Artistic-2.0") lSPDX_ID="Artistic-2.0" ;;
   "MPL-1.1") lSPDX_ID="MPL-1.1" ;;
