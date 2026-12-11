@@ -139,12 +139,12 @@ max_pids_protection() {
 }
 
 check_emba_ended() {
-  if grep -q "Test ended" "${LOG_DIR}/${MAIN_LOG_FILE}"; then
-    # EMBA is already finished
-    return 0
-  fi
   if ! [[ -d "${LOG_DIR}" ]]; then
     # this usually happens if we automate analysis and remove the logging directory while this module was not finished at all
+    return 0
+  fi
+  if [[ -f "${LOG_DIR}/${MAIN_LOG_FILE}" ]] && grep -q "Test ended" "${LOG_DIR}/${MAIN_LOG_FILE}"; then
+    # EMBA is already finished
     return 0
   fi
   return 1
