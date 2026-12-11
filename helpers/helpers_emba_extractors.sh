@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Mihai Macarie
 
 # Description: Multiple useful helpers used in the extraction process
 
@@ -47,6 +48,8 @@ binwalker_matryoshka() {
   local lOUTPUT_DIR_BINWALK="${2:-}"
   local lBINWALK_LOG_FILE="${3:-${LOG_FILE}}"
   local lTIMEOUT="300m"
+  local lCARVE="${4:-}"
+  local lBINWALK_OPTS_ARR=("-v" "-e" "-M" "-d" "${lOUTPUT_DIR_BINWALK}")
 
   sub_module_title "Analyze binary firmware blob with binwalk"
 
@@ -56,6 +59,19 @@ binwalker_matryoshka() {
     mkdir -p -- "${lOUTPUT_DIR_BINWALK}"
   fi
 
-  timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" -v -e -c -M -d "${lOUTPUT_DIR_BINWALK}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
+  # The "-c" flag is only used in the deep extraction mode. With binwalk v2 it enabled CSV logging
+  # which EMBA never consumed. With binwalk-ng (v3) the same short flag enables data carving which
+  # writes all known and unknown data blocks of every analyzed file to disk on every recursion level.
+  # For the default P50 extraction this produces a huge amount of useless files and slows down the
+  # complete extraction and the following backend population massively. The deep extractor uses the
+  # carve mode as a fallback to recover as much data as possible from non Linux filesystems.
+  if [[ "${lCARVE}" == "carve" ]]; then
+    lBINWALK_OPTS_ARR+=("-c")
+  fi
+  # The verbose extraction output is only written to the binwalk log file. RUST_LOG enables the
+  # binwalk-ng progress status on stderr which is still visible on the terminal. It is exported
+  # as a local variable to keep the EMBA variable scope check happy.
+  local -x RUST_LOG=info
+  timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" "${lBINWALK_OPTS_ARR[@]}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" >/dev/null || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
   print_ln
 }
