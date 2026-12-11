@@ -157,6 +157,23 @@ teardown() {
   [ "${result}" = $'[+] test line\n[REF] f15#anchor' ]
 }
 
+@test "write_json_module_log omits invalid fragments without leaving a trailing comma" {
+  export JSON_DIR="${LOG_DIR}/json_logs"
+  export LOG_PATH_MODULE="${LOG_DIR}/s12_binary_protection"
+  export LOG_FILE_NAME="s12_binary_protection.txt"
+  export ERROR_LOG="${LOG_DIR}/emba_error.log"
+  mkdir -p "${JSON_DIR}" "${LOG_PATH_MODULE}"
+  printf '%s\n' '{"binary":"one"}' >"${LOG_PATH_MODULE}/JSON_tmp_1_s12.json"
+  printf '%s\n' '{"binary":"two"}' >"${LOG_PATH_MODULE}/JSON_tmp_2_s12.json"
+  printf '%s\n' '{' >"${LOG_PATH_MODULE}/JSON_tmp_3_s12.json"
+  touch "${LOG_PATH_MODULE}/JSON_tmp_4_s12.json"
+
+  run write_json_module_log
+  [ "${status}" -eq 0 ]
+  run jq -e '. == [{"binary":"one"}, {"binary":"two"}]' "${JSON_DIR}/s12_binary_protection.json"
+  [ "${status}" -eq 0 ]
+}
+
 @test "print_date returns a date string" {
   result="$(print_date)"
   [ -n "${result}" ]
