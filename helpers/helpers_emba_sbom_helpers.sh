@@ -423,6 +423,7 @@ distri_check() {
   # quick check for distribution
   local lOS_RELEASE_ARR=()
   local lOS_RELEASE_FILE=""
+  local lOS_ID=""
   local lOS_IDENTIFIED=""
   local lOS_VERS_IDENTIFIED=""
 
@@ -430,11 +431,13 @@ distri_check() {
   # Todo: If this check failes we can use further tests like lsb-release or motd
   mapfile -t lOS_RELEASE_ARR < <(find "${FIRMWARE_PATH}" "${EXCL_FIND[@]}" -xdev -iwholename "*/etc/os-release" || true)
   for lOS_RELEASE_FILE in "${lOS_RELEASE_ARR[@]}"; do
-    lOS_IDENTIFIED=$(grep "^ID=" "${lOS_RELEASE_FILE}" || true)
-    lOS_IDENTIFIED=${lOS_IDENTIFIED//ID=/}
+    lOS_ID=$(grep "^ID=" "${lOS_RELEASE_FILE}" || true)
+    lOS_ID=${lOS_ID#ID=}
+    lOS_ID=${lOS_ID//\"/}
+    [[ -z "${lOS_ID}" ]] && continue
     lOS_VERS_IDENTIFIED=$(grep "^VERSION_ID=" "${lOS_RELEASE_FILE}" || true)
     lOS_VERS_IDENTIFIED=${lOS_VERS_IDENTIFIED//VERSION_ID=/}
-    lOS_IDENTIFIED+="-${lOS_VERS_IDENTIFIED}"
+    lOS_IDENTIFIED="${lOS_ID}-${lOS_VERS_IDENTIFIED}"
     lOS_IDENTIFIED=${lOS_IDENTIFIED//\"/}
     lOS_IDENTIFIED=${lOS_IDENTIFIED,,}
     # if it looks like an os then we are happy for now :)

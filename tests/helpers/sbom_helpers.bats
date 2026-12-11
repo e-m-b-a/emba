@@ -102,6 +102,17 @@ teardown() {
   [ "${result}" = "pkg:npm/debian/lodash@4.17.21?distro=debian-12" ]
 }
 
+@test "distri_check does not infer a distro from an os-release without ID" {
+  FIRMWARE_PATH="${LOG_DIR}/firmware"
+  export EXCL_FIND=()
+  mkdir -p "${FIRMWARE_PATH}/etc"
+  printf '%s\n' 'NAME="Custom Linux"' 'VERSION_ID="12"' >"${FIRMWARE_PATH}/etc/os-release"
+
+  result="$(distri_check)"
+  [ -z "${result}" ]
+  [ "$(build_purl_identifier "${result:-NA}" "deb" "curl" "8.0" "amd64")" = "pkg:deb/generic/curl@8.0?arch=amd64" ]
+}
+
 @test "get_confidence_string maps 1 to very-low" {
   result="$(get_confidence_string 1)"
   [ "${result}" = "very-low" ]
