@@ -116,3 +116,41 @@ teardown() {
   run check_path_valid ""
   [ "${status}" -eq 0 ]
 }
+
+@test "mod_path returns one path per etc directory" {
+  local lPATHS_ARR=()
+  ETC_PATHS=("/fw/etc" "/fw/etc_ro")
+  EXCLUDE_PATHS=()
+
+  mapfile -t lPATHS_ARR < <(mod_path "/ETC_PATHS/passwd")
+  [ "${#lPATHS_ARR[@]}" -eq 2 ]
+  [ "${lPATHS_ARR[0]}" = "/fw/etc/passwd" ]
+  [ "${lPATHS_ARR[1]}" = "/fw/etc_ro/passwd" ]
+}
+
+@test "mod_path skips excluded etc directories" {
+  local lPATHS_ARR=()
+  ETC_PATHS=("/fw/etc" "/fw/etc_ro")
+  EXCLUDE_PATHS=("/fw/etc_ro")
+
+  mapfile -t lPATHS_ARR < <(mod_path "/ETC_PATHS/passwd")
+  [ "${#lPATHS_ARR[@]}" -eq 1 ]
+  [ "${lPATHS_ARR[0]}" = "/fw/etc/passwd" ]
+}
+
+@test "mod_path_array returns the paths of all arguments" {
+  local lPATHS_ARR=()
+  ETC_PATHS=("/fw/etc" "/fw/etc_ro")
+  EXCLUDE_PATHS=()
+
+  mapfile -t lPATHS_ARR < <(mod_path_array "/ETC_PATHS/squid" "/usr/local/etc/squid")
+  [ "${#lPATHS_ARR[@]}" -eq 3 ]
+  [ "${lPATHS_ARR[0]}" = "/fw/etc/squid" ]
+  [ "${lPATHS_ARR[1]}" = "/fw/etc_ro/squid" ]
+  [ "${lPATHS_ARR[2]}" = "/usr/local/etc/squid" ]
+
+  # config_list output: one path per line in a single argument
+  mapfile -t lPATHS_ARR < <(mod_path_array "$(printf '%s\n' "/ETC_PATHS/pam.d" "/usr/lib/security")")
+  [ "${#lPATHS_ARR[@]}" -eq 3 ]
+  [ "${lPATHS_ARR[2]}" = "/usr/lib/security" ]
+}
