@@ -533,10 +533,11 @@ generate_prompt_binary() {
     lKERNELV=$(tail -n +2 "${S24_CSV_LOG}" | cut -d ';' -f2 | sort -u | head -1)
   fi
   if [[ -f "${S12_CSV_LOG}" ]]; then
-    lRELRO=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f1 | sort -u | head -1)
-    lCANARIES=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f2 | sort -u | head -1)
-    lNX=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f3 | sort -u | head -1)
-    lSYMBOLS=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f7 | sort -u | head -1)
+    # S12 logs via write_csv_log -> the binary path is followed by the ; separator
+    lRELRO=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f1 | sort -u | head -1)
+    lCANARIES=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f2 | sort -u | head -1)
+    lNX=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f3 | sort -u | head -1)
+    lSYMBOLS=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f7 | sort -u | head -1)
   fi
 
   # Read the file content and remove the ASK_AI marker
