@@ -325,7 +325,9 @@ mod_path() {
   done
 
   # one path per line - the modules read the output via mapfile
-  printf '%s\n' "${lRET_PATHS_ARR[@]}"
+  if ((${#lRET_PATHS_ARR[@]} > 0)); then
+    printf '%s\n' "${lRET_PATHS_ARR[@]}"
+  fi
 }
 
 mod_path_array() {
