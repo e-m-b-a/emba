@@ -266,6 +266,7 @@ deeper_extractor_threader() {
       local lCARVE_LIST=""
       local lCARVE_COUNT=0
       lCARVE_LIST="${TMP_DIR}/p60_carve_recovered_${lFILE_MD5}.list"
+      remove_uprintable_paths "${lFILE_TMP}_binwalk_extracted/carve_recovered" || true
       find "${lFILE_TMP}_binwalk_extracted" -path "*/carve_recovered/*" -type f -print0 2>/dev/null >"${lCARVE_LIST}"
       lCARVE_COUNT="$(tr -cd '\0' <"${lCARVE_LIST}" | wc -c)"
       lCARVE_COUNT="${lCARVE_COUNT// /}"

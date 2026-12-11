@@ -149,3 +149,11 @@ t.raw" ]
   [ "${status}" -eq 0 ]
   [ ! -e "${TMP_DIR}/empty_carve_dir/carve_recovered" ]
 }
+@test "carve recovery preserves blocks whose first non-NUL byte is a newline" {
+  printf '\npayload-after-newline' >"${CARVE_DIR}/lf_first.raw"
+  yes 'padding-data-padding' | head -c 524288 >>"${CARVE_DIR}/lf_first.raw"
+
+  carve_output_recovery "${CARVE_DIR}" "${LOG_FILE}"
+
+  [ -f "${CARVE_DIR}/lf_first.raw" ]
+}

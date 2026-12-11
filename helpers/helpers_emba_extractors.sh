@@ -84,7 +84,7 @@ carve_output_recovery() {
   local lOUTPUT_DIR_BINWALK="${1:-}"
   local lCARVE_RECOVERY_LOG="${2:-${LOG_FILE}}"
   local lCARVE_RECOVERED_DIR="${lOUTPUT_DIR_BINWALK}/carve_recovered"
-  local lCARVE_RECOVERED_INDEX="${TMP_DIR}/carve_recovered.md5"
+  local lCARVE_RECOVERED_INDEX="${TMP_DIR}/carve_recovered_idx"
   local lCARVE_FILES_ARR=()
   local lCARVE_FILE=""
   local lCARVE_FILE_SIZE=0
@@ -123,7 +123,7 @@ carve_output_recovery() {
       lCARVE_TINY_CNT=$((lCARVE_TINY_CNT + 1))
       continue
     fi
-    if [[ -z "$(tr -d '\0' <"${lCARVE_FILE}" | head -c 1 || true)" ]]; then
+    if [[ "$(tr -d '\0' <"${lCARVE_FILE}" | head -c 1 | wc -c || true)" -eq 0 ]]; then
       rm -f -- "${lCARVE_FILE}"
       lCARVE_ZERO_CNT=$((lCARVE_ZERO_CNT + 1))
     fi
@@ -151,8 +151,10 @@ carve_output_recovery() {
 
   # pass 3: classify the remaining blocks - recognized filesystem and container
   # blocks are moved into the carve_recovered directory for further extraction.
-  # blocks whose content was already recovered in an earlier round are dropped
-  [[ -f "${lCARVE_RECOVERED_INDEX}" ]] || : >"${lCARVE_RECOVERED_INDEX}"
+  # blocks whose content was already recovered in an earlier round are dropped.
+  # the index is one empty file per hash claimed atomically via noclobber so
+  # concurrent extractor processes can not race each other
+  mkdir -p "${lCARVE_RECOVERED_INDEX}"
   mapfile -d '' -t lCARVE_FILES_ARR < <(find "${lOUTPUT_DIR_BINWALK}" -type f -name "*.raw" -print0 2>/dev/null || true)
   lCARVE_CNT="${#lCARVE_FILES_ARR[@]}"
   for ((lCARVE_OFFSET = 0; lCARVE_OFFSET < lCARVE_CNT; lCARVE_OFFSET += 500)); do
@@ -183,9 +185,19 @@ carve_output_recovery() {
       *"Linux kernel"* | *"u-boot legacy uImage"* | *"Flattened Image Tree"*) lCARVE_EXT="kernel" ;;
       esac
       [[ -n "${lCARVE_EXT}" ]] || continue
-      lCARVE_MD5="$(md5sum "${lCARVE_FILE}" 2>/dev/null | cut -d' ' -f1 || true)"
-      if grep -Fqx "${lCARVE_MD5}" "${lCARVE_RECOVERED_INDEX}"; then
-        # the block was already recovered in an earlier round - drop the re-carved copy
+      # hashing via stdin keeps the key independent of filename escaping
+      lCARVE_MD5="$(md5sum <"${lCARVE_FILE}" 2>/dev/null | cut -d' ' -f1 || true)"
+      if [[ ! -e "${lCARVE_RECOVERED_INDEX}/${lCARVE_MD5}" ]]; then
+        if ! (
+          set -o noclobber
+          : 2>/dev/null >"${lCARVE_RECOVERED_INDEX}/${lCARVE_MD5}"
+        ); then
+          # the block was already recovered by a concurrent or earlier round
+          rm -f -- "${lCARVE_FILE}"
+          lCARVE_LOOP_SKIP_CNT=$((lCARVE_LOOP_SKIP_CNT + 1))
+          continue
+        fi
+      else
         rm -f -- "${lCARVE_FILE}"
         lCARVE_LOOP_SKIP_CNT=$((lCARVE_LOOP_SKIP_CNT + 1))
         continue
@@ -194,7 +206,6 @@ carve_output_recovery() {
       lCARVE_BASENAME="$(basename "${lCARVE_FILE}" .raw)"
       mv -n -- "${lCARVE_FILE}" "${lCARVE_RECOVERED_DIR}/${lCARVE_BASENAME}_${lCARVE_CLASS_ID}_${lCARVE_MD5:0:8}.${lCARVE_EXT}"
       if [[ -f "${lCARVE_RECOVERED_DIR}/${lCARVE_BASENAME}_${lCARVE_CLASS_ID}_${lCARVE_MD5:0:8}.${lCARVE_EXT}" ]]; then
-        echo "${lCARVE_MD5}" >>"${lCARVE_RECOVERED_INDEX}"
         lCARVE_CLASSIFIED_CNT=$((lCARVE_CLASSIFIED_CNT + 1))
       fi
       lCARVE_CLASS_ID=$((lCARVE_CLASS_ID + 1))
