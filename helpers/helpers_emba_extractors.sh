@@ -75,3 +75,106 @@ binwalker_matryoshka() {
   timeout --preserve-status --signal SIGINT "${lTIMEOUT}" "${BINWALK_BIN[@]}" "${lBINWALK_OPTS_ARR[@]}" "${lFIRMWARE_PATH}" | tee -a "${lBINWALK_LOG_FILE}" >/dev/null || print_error "[-] WARNING: Binwalk returned with error state for ${lFIRMWARE_PATH}"
   print_ln
 }
+
+# Carve output recovery: after a carve-mode extraction the carved .raw blocks are
+# deduplicated, trivial blocks are dropped and blocks with a recognized filesystem
+# or container type are moved into the carve_recovered directory so the deep
+# extractor can process them in a further extraction round
+carve_output_recovery() {
+  local lOUTPUT_DIR_BINWALK="${1:-}"
+  local lCARVE_RECOVERY_LOG="${2:-${LOG_FILE}}"
+  local lCARVE_RECOVERED_DIR="${lOUTPUT_DIR_BINWALK}/carve_recovered"
+  local lCARVE_FILES_ARR=()
+  local lCARVE_FILE=""
+  local lCARVE_FILE_SIZE=0
+  local lCARVE_TINY_CNT=0
+  local lCARVE_ZERO_CNT=0
+  local lCARVE_DUP_CNT=0
+  local lCARVE_CLASSIFIED_CNT=0
+  local lCARVE_CLASS=""
+  local lCARVE_BASENAME=""
+  local lCARVE_EXT=""
+  local lCARVE_MD5_RECORDS_ARR=()
+  local lCARVE_MD5_RECORD=""
+  local lCARVE_MD5=""
+  local lCARVE_MD5_INDEX=""
+  local lCARVE_CLASS_OUTPUTS_ARR=()
+  local lCARVE_CLASS_ID=0
+
+  if ! [[ -d "${lOUTPUT_DIR_BINWALK}" ]]; then
+    return
+  fi
+  mapfile -t lCARVE_FILES_ARR < <(find "${lOUTPUT_DIR_BINWALK}" -type f -name "*.raw" 2>/dev/null || true)
+  [[ "${#lCARVE_FILES_ARR[@]}" -gt 0 ]] || return
+
+  sub_module_title "Carve output recovery"
+
+  # pass 1: drop trivial blocks - tiny and zero-filled blocks carry no data
+  for lCARVE_FILE in "${lCARVE_FILES_ARR[@]}"; do
+    lCARVE_FILE_SIZE="$(stat -c%s "${lCARVE_FILE}" 2>/dev/null || echo 0)"
+    if [[ "${lCARVE_FILE_SIZE}" -lt 4096 ]]; then
+      rm -f -- "${lCARVE_FILE}"
+      lCARVE_TINY_CNT=$((lCARVE_TINY_CNT + 1))
+      continue
+    fi
+    if [[ -z "$(tr -d '\0' <"${lCARVE_FILE}" | head -c 1 || true)" ]]; then
+      rm -f -- "${lCARVE_FILE}"
+      lCARVE_ZERO_CNT=$((lCARVE_ZERO_CNT + 1))
+    fi
+  done
+
+  # pass 2: content deduplication - the matryoshka recursion carves the same
+  # underlying bytes at every level
+  mapfile -t lCARVE_FILES_ARR < <(find "${lOUTPUT_DIR_BINWALK}" -type f -name "*.raw" 2>/dev/null || true)
+  if [[ "${#lCARVE_FILES_ARR[@]}" -gt 1 ]]; then
+    mapfile -d '' -t lCARVE_MD5_RECORDS_ARR < <(md5sum -z -- "${lCARVE_FILES_ARR[@]}" 2>/dev/null | sort -z -k1,1 || true)
+    lCARVE_MD5_INDEX=""
+    for lCARVE_MD5_RECORD in "${lCARVE_MD5_RECORDS_ARR[@]}"; do
+      lCARVE_MD5="${lCARVE_MD5_RECORD:0:32}"
+      lCARVE_FILE="${lCARVE_MD5_RECORD:34}"
+      if [[ "${lCARVE_MD5}" == "${lCARVE_MD5_INDEX}" ]]; then
+        rm -f -- "${lCARVE_FILE}"
+        lCARVE_DUP_CNT=$((lCARVE_DUP_CNT + 1))
+      else
+        lCARVE_MD5_INDEX="${lCARVE_MD5}"
+      fi
+    done
+  fi
+
+  # pass 3: classify the remaining blocks - recognized filesystem and container
+  # blocks are moved into the carve_recovered directory for further extraction
+  mapfile -t lCARVE_FILES_ARR < <(find "${lOUTPUT_DIR_BINWALK}" -type f -name "*.raw" -size +512k 2>/dev/null || true)
+  if [[ "${#lCARVE_FILES_ARR[@]}" -gt 0 ]]; then
+    mapfile -d '' -t lCARVE_CLASS_OUTPUTS_ARR < <(file -0 -0 -b -- "${lCARVE_FILES_ARR[@]}" 2>/dev/null || true)
+    for ((lCARVE_CLASS_ID = 0; lCARVE_CLASS_ID < ${#lCARVE_FILES_ARR[@]}; lCARVE_CLASS_ID++)); do
+      lCARVE_FILE="${lCARVE_FILES_ARR[lCARVE_CLASS_ID]}"
+      lCARVE_CLASS="${lCARVE_CLASS_OUTPUTS_ARR[lCARVE_CLASS_ID]:-unreadable}"
+      lCARVE_EXT=""
+      case "${lCARVE_CLASS}" in
+      *Squashfs*) lCARVE_EXT="squashfs" ;;
+      *cramfs*) lCARVE_EXT="cramfs" ;;
+      *JFFS2*) lCARVE_EXT="jffs2" ;;
+      *UBIFS*) lCARVE_EXT="ubifs" ;;
+      *UBI*image*) lCARVE_EXT="ubi" ;;
+      *"cpio archive"*) lCARVE_EXT="cpio" ;;
+      *"POSIX tar archive"*) lCARVE_EXT="tar" ;;
+      *gzip*) lCARVE_EXT="gz" ;;
+      *LZMA*) lCARVE_EXT="lzma" ;;
+      *bzip2*) lCARVE_EXT="bz2" ;;
+      *"ISO 9660"*) lCARVE_EXT="iso" ;;
+      *"ext4 filesystem"* | *"ext3 filesystem"* | *"ext2 filesystem"*) lCARVE_EXT="ext4" ;;
+      *"FAT (32"* | *"FAT (16"* | *"FAT (12"*) lCARVE_EXT="fat" ;;
+      *"Linux kernel"*) lCARVE_EXT="kernel" ;;
+      *"ROMFS"*) lCARVE_EXT="romfs" ;;
+      esac
+      if [[ -n "${lCARVE_EXT}" ]]; then
+        mkdir -p "${lCARVE_RECOVERED_DIR}"
+        lCARVE_BASENAME="$(basename "${lCARVE_FILE}" .raw)"
+        mv -- "${lCARVE_FILE}" "${lCARVE_RECOVERED_DIR}/${lCARVE_BASENAME}.${lCARVE_EXT}"
+        lCARVE_CLASSIFIED_CNT=$((lCARVE_CLASSIFIED_CNT + 1))
+      fi
+    done
+  fi
+
+  print_output "[*] Carve recovery: removed ${ORANGE}${lCARVE_TINY_CNT}${NC} tiny and ${ORANGE}${lCARVE_ZERO_CNT}${NC} zero-filled blocks, ${ORANGE}${lCARVE_DUP_CNT}${NC} duplicates and recovered ${ORANGE}${lCARVE_CLASSIFIED_CNT}${NC} filesystem blocks" "no_log" | tee -a "${lCARVE_RECOVERY_LOG}" >/dev/null
+}

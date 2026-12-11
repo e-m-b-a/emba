@@ -260,6 +260,7 @@ deeper_extractor_threader() {
       # the deep extractor uses the carve mode to recover as much data as
       # possible from non Linux filesystems
       binwalker_matryoshka "${lFILE_TMP}" "${lFILE_TMP}_binwalk_extracted" "${lBINWALK_LOG_FILE}" "carve"
+      carve_output_recovery "${lFILE_TMP}_binwalk_extracted" "${lBINWALK_LOG_FILE}"
       if [[ -f "${lBINWALK_LOG_FILE}" ]]; then
         print_output "[+] Binwalk extraction output for ${lEXTRACTION_FILE_NAME}" "" "${lBINWALK_LOG_FILE}"
       fi
