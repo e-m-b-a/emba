@@ -138,6 +138,14 @@ teardown() {
   [ "${lPATHS_ARR[0]}" = "/fw/etc/passwd" ]
 }
 
+@test "config_list reads single-line config without trailing newline" {
+  local lCFG="${LOG_DIR}/single_line.cfg"
+  printf '/etc/passwd' >"${lCFG}"
+  run config_list "${lCFG}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "/etc/passwd" ]
+}
+
 @test "mod_path_array returns the paths of all arguments" {
   local lPATHS_ARR=()
   ETC_PATHS=("/fw/etc" "/fw/etc_ro")

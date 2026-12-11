@@ -388,7 +388,7 @@ create_log_dir() {
 
 config_list() {
   if [[ -f "${1:-}" ]]; then
-    if [[ "$(wc -l "${1:-}" | cut -d\  -f1 2>/dev/null)" -gt 0 ]]; then
+    if [[ -s "${1:-}" ]]; then
       local lSTRING_ARR=()
       readarray -t lSTRING_ARR <"${1:-}"
       local lLIST=""
