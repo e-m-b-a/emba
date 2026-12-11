@@ -260,7 +260,7 @@ busybox_vuln_testing_threader() {
 
   for lBB_APPLET in "${BB_VERIFIED_APPLETS[@]}"; do
     # remove false positives for applet "which"
-    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *"\,\ ${lBB_APPLET}\ "* ]]; then
+    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *", ${lBB_APPLET} "* ]]; then
       continue
     fi
     # print_output "[*] Testing applet ${lBB_APPLET} against Summary: ${lSUMMARY}"
