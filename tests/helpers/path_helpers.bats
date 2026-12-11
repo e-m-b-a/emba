@@ -138,6 +138,15 @@ teardown() {
   [ "${lPATHS_ARR[0]}" = "/fw/etc/passwd" ]
 }
 
+@test "mod_path produces no empty line when all paths are excluded" {
+  local lPATHS_ARR=()
+  ETC_PATHS=("/fw/etc")
+  EXCLUDE_PATHS=("/fw/etc")
+
+  mapfile -t lPATHS_ARR < <(mod_path "/ETC_PATHS/passwd")
+  [ "${#lPATHS_ARR[@]}" -eq 0 ]
+}
+
 @test "mod_path_array returns the paths of all arguments" {
   local lPATHS_ARR=()
   ETC_PATHS=("/fw/etc" "/fw/etc_ro")
