@@ -47,6 +47,10 @@ F18_sbom_cra_enrichment() {
   local lVEX_DIR="${LOG_DIR}/f17_cve_bin_tool/json"
   local lVEX_SBOM="${SBOM_LOG_PATH}/EMBA_sbom_vex_only.json"
   local lPURL_COMPONENTS_ARR=()
+  local lKMOD_COMPONENTS_ARR=()
+  local lKMOD_COMPONENT=""
+  local lKMOD_REF=""
+  local lKMOD_PATH=""
   local lPURL_COMPONENT=""
   local lBOM_REF=""
   local lPURL=""
@@ -147,8 +151,11 @@ F18_sbom_cra_enrichment() {
       [[ "${lRESOLVER_LINE}" == license_expr=* ]] && lLICENSE_EXPR="${lRESOLVER_LINE#license_expr=}"
     done
     if [[ "${#lLICENSE_TOKENS_ARR[@]}" -eq 0 && -z "${lLICENSE_EXPR}" ]]; then
-      lFAIL_CNT=$((lFAIL_CNT + 1))
-      continue
+      # OS identification rows carry supplier information but no license
+      if [[ "${lSOURCE}" != "os-identification" ]]; then
+        lFAIL_CNT=$((lFAIL_CNT + 1))
+        continue
+      fi
     fi
 
     lLIC_ENTRIES_ARR=()
@@ -183,6 +190,60 @@ F18_sbom_cra_enrichment() {
     fi
   done
 
+  # kernel modules carry no purl - they are resolved offline via modinfo on the
+  # extracted module files referenced by their source path property
+  mapfile -t lKMOD_COMPONENTS_ARR < <(jq -r '.components[] | select(.group == "kernel_module") | [.["bom-ref"], ([.properties[]? | select(.name | endswith(":source_path"))] | .[0].value // "")] | @tsv' "${lSBOM_JSON}")
+  for lKMOD_COMPONENT in "${lKMOD_COMPONENTS_ARR[@]}"; do
+    lKMOD_REF="${lKMOD_COMPONENT%%$'\t'*}"
+    lKMOD_PATH="${lKMOD_COMPONENT#*$'\t'}"
+    mapfile -t lRESOLVER_OUT_ARR < <(cra_resolve_kernel_module "${lKMOD_PATH}" "${LOG_DIR}")
+    if [[ "${#lRESOLVER_OUT_ARR[@]}" -eq 0 ]]; then
+      continue
+    fi
+    lSOURCE=""
+    lSUPPLIER=""
+    lLICENSE_TOKENS_ARR=()
+    lEXCEPTIONS_ARR=()
+    lLICENSE_EXPR=""
+    for lRESOLVER_LINE in "${lRESOLVER_OUT_ARR[@]}"; do
+      [[ "${lRESOLVER_LINE}" == source=* ]] && lSOURCE="${lRESOLVER_LINE#source=}"
+      [[ "${lRESOLVER_LINE}" == supplier=* ]] && lSUPPLIER="${lRESOLVER_LINE#supplier=}"
+      [[ "${lRESOLVER_LINE}" == license=* ]] && lLICENSE_TOKENS_ARR+=("${lRESOLVER_LINE#license=}")
+      [[ "${lRESOLVER_LINE}" == exception=* ]] && lEXCEPTIONS_ARR+=("${lRESOLVER_LINE#exception=}")
+      [[ "${lRESOLVER_LINE}" == license_expr=* ]] && lLICENSE_EXPR="${lRESOLVER_LINE#license_expr=}"
+    done
+    if [[ "${#lLICENSE_TOKENS_ARR[@]}" -eq 0 && -z "${lLICENSE_EXPR}" ]]; then
+      continue
+    fi
+
+    lLIC_ENTRIES_ARR=()
+    if [[ -n "${lLICENSE_EXPR}" ]]; then
+      lLIC_ENTRY="$(jq -cn --arg lEXPR "${lLICENSE_EXPR}" '{expression:$lEXPR}')"
+      lLIC_ENTRIES_ARR+=("${lLIC_ENTRY}")
+    fi
+    for lLICENSE_TOKEN in "${lLICENSE_TOKENS_ARR[@]}"; do
+      lSPDX_ID=$(map_debian_license_shortname "${lLICENSE_TOKEN}")
+      if [[ -n "${lSPDX_ID}" ]]; then
+        lLIC_ENTRY="$(jq -cn --arg lID "${lSPDX_ID}" '{license:{id:$lID}}')"
+      else
+        lLIC_ENTRY="$(jq -cn --arg lNAME "${lLICENSE_TOKEN}" '{license:{name:$lNAME}}')"
+      fi
+      lLIC_ENTRIES_ARR+=("${lLIC_ENTRY}")
+    done
+    lLICENSES_JSON="$(jq -cs '.' <<<"$(printf '%s\n' "${lLIC_ENTRIES_ARR[@]}")")"
+
+    lEXCEPTION_PROPS_JSON="[]"
+    for lEXCEPTION in "${lEXCEPTIONS_ARR[@]}"; do
+      lEXCEPTION_PROPS_JSON="$(jq -cn --arg lEXC "${lEXCEPTION}" --argjson lARR "${lEXCEPTION_PROPS_JSON}" '$lARR + [{name:"ema:cra:license-exception", value:$lEXC}]')"
+    done
+
+    if jq -n --arg lREF "${lKMOD_REF}" --arg lSOURCE "${lSOURCE}" --arg lSUPPLIER "${lSUPPLIER}" --argjson lLICENSES "${lLICENSES_JSON}" --argjson lEXC_PROPS "${lEXCEPTION_PROPS_JSON}" \
+      '{ref:$lREF, licenses:$lLICENSES, supplier:{name:$lSUPPLIER}, properties:([{name:"ema:cra:license-source", value:$lSOURCE}] + $lEXC_PROPS)}' >>"${lMAP_FILE}"; then
+      lENRICHED_CNT=$((lENRICHED_CNT + 1))
+      print_dot
+    fi
+  done
+
   if [[ "${lENRICHED_CNT}" -eq 0 ]]; then
     print_output "[-] No package components enriched - the dependency repair and the CRA report are still generated" "no_log"
   fi
@@ -198,7 +259,7 @@ F18_sbom_cra_enrichment() {
     --arg lPRODUCT_VERS "${CRA_PRODUCT_VERSION:-}" \
     '($lENRICH | INDEX(.ref)) as $lIDX |
      .properties += [ {name:"ema:cra:enrichment-date", value:$lENRICH_DATE},
-                      {name:"ema:cra:scope", value:"package components resolvable from the extracted rootfs package databases (best-effort enrichment; the SBOM covers all components detected in the firmware)"} ] +
+                      {name:"ema:cra:scope", value:"package components and kernel modules resolvable from the extracted rootfs package databases (best-effort enrichment; the SBOM covers all components detected in the firmware)"} ] +
                     [ if $lMANUFACTURER != "" then {name:"ema:cra:manufacturer", value:$lMANUFACTURER} else empty end ] +
                     [ if $lCONTACT != "" then {name:"ema:cra:manufacturer-contact", value:$lCONTACT} else empty end ] +
                     [ if $lPRODUCT != "" then {name:"ema:cra:product", value:$lPRODUCT} else empty end ] +
@@ -251,7 +312,7 @@ F18_sbom_cra_enrichment() {
   lCOMP_SUPPLIER=$(jq -r '[.components[] | select((.supplier.name? // null) != null and .supplier.name != "Unknown")] | length' "${lSBOM_OUT_JSON}")
   lCOMP_LICENSES=$(jq -r '[.components[] | select(.licenses != null)] | length' "${lSBOM_OUT_JSON}")
 
-  write_cra_report "${lCRA_REPORT}" "${lCOMP_TOTAL}" "${lCOMP_PURL}" "${lCOMP_CPE}" "${lCOMP_IDENTIFIER}" "${lCOMP_SUPPLIER}" "${lCOMP_LICENSES}" "${lENRICHED_CNT}" "${lFAIL_CNT}" "${lSKIP_CNT}" "${lVEX_COMP_CNT}" "${lCVE_CNT}" "${lDEP_REPAIRED}" "${lDEP_DROPPED}" "${lVEX_SBOM}"
+  write_cra_report "${lCRA_REPORT}" "${lCOMP_TOTAL}" "${lCOMP_PURL}" "${lCOMP_CPE}" "${lCOMP_IDENTIFIER}" "${lCOMP_SUPPLIER}" "${lCOMP_LICENSES}" "${lENRICHED_CNT}" "${lFAIL_CNT}" "${lSKIP_CNT}" "${lVEX_COMP_CNT}" "${lCVE_CNT}" "${lDEP_REPAIRED}" "${lDEP_DROPPED}" "${lVEX_SBOM}" "${lSBOM_OUT_JSON}"
 
   print_ln
   print_output "[+] Enriched ${ORANGE}${lENRICHED_CNT}${NC} package components with license and supplier data"
@@ -286,6 +347,13 @@ write_cra_report() {
   local lDEP_REPAIRED="${13:-0}"
   local lDEP_DROPPED="${14:-0}"
   local lVEX_SBOM="${15:-}"
+  local lSBOM_JSON_REPORT="${16:-}"
+  local lECO_TYPE=""
+  local lECO_TOTAL=0
+  local lECO_ENRICHED=0
+  local lECO_NO_SUPPLIER=0
+  local lECO_ARR=("deb" "apk" "rpm" "opkg" "pacman" "pypi" "binary" "exe" "files")
+  local lVENDOR_COMPONENTS=""
 
   {
     echo "# CRA SBOM compliance report"
@@ -328,6 +396,37 @@ write_cra_report() {
     echo "| Package components skipped (unparsable purl) | ${lSKIP_CNT} |"
     echo "| Dependency edges repaired by F18 | ${lDEP_REPAIRED} |"
     echo "| Dependency entries still unresolved | ${lDEP_DROPPED} |"
+    echo
+    echo "## License coverage by ecosystem"
+    echo
+    echo "| Ecosystem | Total | Enriched | Failed | Without supplier |"
+    echo "|---|---|---|---|---|"
+    for lECO_TYPE in "${lECO_ARR[@]}"; do
+      if [[ "${lECO_TYPE}" == "files" ]]; then
+        lECO_TOTAL=$(jq -r '[.components[] | select(.purl == null)] | length' "${lSBOM_JSON_REPORT}" 2>/dev/null || echo 0)
+        lECO_ENRICHED=$(jq -r '[.components[] | select(.purl == null and .licenses != null)] | length' "${lSBOM_JSON_REPORT}" 2>/dev/null || echo 0)
+        lECO_NO_SUPPLIER=$(jq -r '[.components[] | select(.purl == null) | select((.supplier.name? // "Unknown") == "Unknown")] | length' "${lSBOM_JSON_REPORT}" 2>/dev/null || echo 0)
+      else
+        lECO_TOTAL=$(jq -r --arg lECO "${lECO_TYPE}" '[.components[] | select(.purl != null) | select((.purl | sub("^pkg:"; "") | split("/")[0]) == $lECO)] | length' "${lSBOM_JSON_REPORT}" 2>/dev/null || echo 0)
+        lECO_ENRICHED=$(jq -r --arg lECO "${lECO_TYPE}" '[.components[] | select(.purl != null) | select((.purl | sub("^pkg:"; "") | split("/")[0]) == $lECO and .licenses != null)] | length' "${lSBOM_JSON_REPORT}" 2>/dev/null || echo 0)
+        lECO_NO_SUPPLIER=$(jq -r --arg lECO "${lECO_TYPE}" '[.components[] | select(.purl != null) | select((.purl | sub("^pkg:"; "") | split("/")[0]) == $lECO) | select((.supplier.name? // "Unknown") == "Unknown")] | length' "${lSBOM_JSON_REPORT}" 2>/dev/null || echo 0)
+      fi
+      echo "| ${lECO_TYPE} | ${lECO_TOTAL} | ${lECO_ENRICHED} | $((lECO_TOTAL - lECO_ENRICHED)) | ${lECO_NO_SUPPLIER} |"
+    done
+    echo
+    echo "## Vendor and OS components"
+    echo
+    lVENDOR_COMPONENTS="$(jq -r '.components[] | select(.purl != null and .licenses == null) | [.name, (.version // ""), .purl] | @tsv' "${lSBOM_JSON_REPORT}" 2>/dev/null | sort -u || true)"
+    if [[ -n "${lVENDOR_COMPONENTS}" ]]; then
+      echo "The following components carry no resolvable license data - the manufacturer"
+      echo "must document their license terms:"
+      echo
+      echo '```'
+      echo "${lVENDOR_COMPONENTS}"
+      echo '```'
+    else
+      echo "- All package components carry license data."
+    fi
     echo
     echo "## Vulnerability documentation"
     echo

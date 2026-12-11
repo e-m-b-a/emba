@@ -44,9 +44,67 @@ cra_resolve_license() {
   "rpm") cra_resolve_rpm "${lAPP_NAME}" "${lROOT_PATH}" "${lSEARCH_ROOT}" "${lCACHE_DIR}" ;;
   "opkg") cra_resolve_opkg "${lAPP_DISTRO}" "${lAPP_NAME}" "${lAPP_ARCH}" "${lSEARCH_ROOT}" "${lCACHE_DIR}" ;;
   "pacman") cra_resolve_pacman "${lAPP_NAME}" "${lSEARCH_ROOT}" "${lCACHE_DIR}" ;;
-  "pypi") cra_resolve_pypi "${lAPP_NAME}" "${lAPP_VERS}" "${lCACHE_DIR}" ;;
+  "pypi") cra_resolve_pypi_chain "${lOS_ID}" "${lAPP_NAME}" "${lAPP_VERS}" "${lROOT_PATH}" "${lSEARCH_ROOT}" "${lCACHE_DIR}" ;;
+  "binary") cra_resolve_binary "${lOS_ID}" "${lAPP_NAME}" "${lSEARCH_ROOT}" ;;
+  "exe") cra_resolve_exe "${lAPP_NAME}" "${lSEARCH_ROOT}" ;;
   *) return 1 ;;
   esac
+}
+
+# Python packages are first resolved offline from the extracted pip metadata,
+# then from the PyPI JSON API and finally - for Debian/Ubuntu namespaces - from
+# the Debian package resolvers
+cra_resolve_pypi_chain() {
+  local lOS_ID="${1:-}"
+  local lAPP_NAME="${2:-}"
+  local lAPP_VERS="${3:-}"
+  local lROOT_PATH="${4:-}"
+  local lSEARCH_ROOT="${5:-}"
+  local lCACHE_DIR="${6:-}"
+  if cra_resolve_pip_local "${lAPP_NAME}" "${lAPP_VERS}" "${lSEARCH_ROOT}"; then
+    return 0
+  fi
+  if cra_resolve_pypi "${lAPP_NAME}" "${lAPP_VERS}" "${lCACHE_DIR}"; then
+    return 0
+  fi
+  if [[ "${lOS_ID}" == "debian" || "${lOS_ID}" == "ubuntu" ]]; then
+    cra_resolve_deb "${lOS_ID}" "${lAPP_NAME}" "${lAPP_VERS}" "${lROOT_PATH}" "${lSEARCH_ROOT}" "${lCACHE_DIR}"
+    return "$?"
+  fi
+  return 1
+}
+
+cra_resolve_binary() {
+  local lOS_ID="${1:-}"
+  local lAPP_NAME="${2:-}"
+  local lSEARCH_ROOT="${3:-}"
+  if [[ "${lOS_ID}" == "generic" && "${lAPP_NAME}" == "linux_kernel" ]]; then
+    # the Linux kernel is canonically GPL-2.0-only
+    echo "source=linux-kernel-default"
+    echo "supplier=Linux kernel project"
+    echo "license=GPL-2.0-only"
+    return 0
+  fi
+  if [[ "${lAPP_NAME}" == "debian_linux" || "${lAPP_NAME}" == "ubuntu_linux" ]]; then
+    # OS identification row - no single license exists for the complete distribution
+    echo "source=os-identification"
+    echo "supplier=${lOS_ID^}"
+    return 0
+  fi
+  return 1
+}
+
+cra_resolve_exe() {
+  local lAPP_NAME="${1:-}"
+  local lSEARCH_ROOT="${2:-}"
+  # pip vendored distlib launcher executables are PSF-2.0 licensed by provenance
+  if [[ "${lAPP_NAME}" == "simple_launcher" ]]; then
+    echo "source=embedded-pip-distlib"
+    echo "supplier=Python Software Foundation"
+    echo "license=PSF-2.0"
+    return 0
+  fi
+  return 1
 }
 
 cra_resolve_deb() {
@@ -554,12 +612,133 @@ cra_resolve_pypi() {
   if [[ -n "${lLICENSE_EXPR}" ]]; then
     # keep the SPDX expression intact - the operators carry meaning and must not be dropped
     echo "license_expr=${lLICENSE_EXPR}"
-  else
-    # free-text license fallback - handled as a plain license name
-    lLICENSE_EXPR="$(jq -r '.info.license // ""' "${lCACHE_FILE}" 2>/dev/null | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//' || true)"
-    [[ -n "${lLICENSE_EXPR}" ]] || return 1
-    echo "license=${lLICENSE_EXPR}"
+    return 0
   fi
+  # free-text license fallback - handled as a plain license name
+  lLICENSE_EXPR="$(jq -r '.info.license // ""' "${lCACHE_FILE}" 2>/dev/null | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//' || true)"
+  if [[ -n "${lLICENSE_EXPR}" ]]; then
+    echo "license=${lLICENSE_EXPR}"
+    return 0
+  fi
+  # trove classifier fallback - most older PyPI releases only carry classifiers
+  local lCLASSIFIERS_ARR=()
+  local lCLASSIFIER=""
+  local lSPDX=""
+  mapfile -t lCLASSIFIERS_ARR < <(jq -r '.info.classifiers[]? | select(test("License"))' "${lCACHE_FILE}" 2>/dev/null | sed 's/^License :: OSI Approved :: //; s/^License :: //' | sort -u || true)
+  for lCLASSIFIER in "${lCLASSIFIERS_ARR[@]}"; do
+    lSPDX="$(map_trove_license_name "${lCLASSIFIER}")"
+    [[ -n "${lSPDX}" ]] && echo "license=${lSPDX}"
+  done
+  [[ "${#lCLASSIFIERS_ARR[@]}" -gt 0 ]]
+}
+
+map_trove_license_name() {
+  local lCLASSIFIER="${1:-}"
+  local lSPDX_ID=""
+  case "${lCLASSIFIER}" in
+  "MIT License") lSPDX_ID="MIT" ;;
+  "ISC License (ISCL)") lSPDX_ID="ISC" ;;
+  "Apache Software License") lSPDX_ID="Apache-2.0" ;;
+  "BSD License") lSPDX_ID="BSD-3-Clause" ;;
+  "GNU General Public License v2 (GPLv2)") lSPDX_ID="GPL-2.0-only" ;;
+  "GNU General Public License v2 or later (GPLv2+)") lSPDX_ID="GPL-2.0-or-later" ;;
+  "GNU General Public License v3 (GPLv3)") lSPDX_ID="GPL-3.0-only" ;;
+  "GNU General Public License v3 or later (GPLv3+)") lSPDX_ID="GPL-3.0-or-later" ;;
+  "GNU Lesser General Public License v2 (LGPLv2)") lSPDX_ID="LGPL-2.0-only" ;;
+  "GNU Lesser General Public License v3 (LGPLv3)") lSPDX_ID="LGPL-3.0-only" ;;
+  "GNU Affero General Public License v3 (AGPLv3)") lSPDX_ID="AGPL-3.0-only" ;;
+  "GNU Affero General Public License v3 or later (AGPLv3+)") lSPDX_ID="AGPL-3.0-or-later" ;;
+  "Mozilla Public License 2.0 (MPL 2.0)") lSPDX_ID="MPL-2.0" ;;
+  "Mozilla Public License 1.1 (MPL 1.1)") lSPDX_ID="MPL-1.1" ;;
+  "Python Software Foundation License") lSPDX_ID="PSF-2.0" ;;
+  "Zope Public License") lSPDX_ID="ZPL-2.1" ;;
+  "Eclipse Public License 1.0 (EPL-1.0)") lSPDX_ID="EPL-1.0" ;;
+  "Public Domain") lSPDX_ID="" ;;
+  *) lSPDX_ID="" ;;
+  esac
+  echo "${lSPDX_ID}"
+}
+
+# Offline resolver for pip installed packages - the extracted rootfs carries
+# the dist-info/egg-info metadata with the license information
+cra_resolve_pip_local() {
+  local lAPP_NAME="${1:-}"
+  local lAPP_VERS="${2:-}"
+  local lSEARCH_ROOT="${3:-}"
+  local lMETA_FILES_ARR=()
+  local lMETA_FILE=""
+  local lHEADER=""
+  local lLICENSE_EXPR=""
+  local lLICENSE_TOKEN=""
+
+  mapfile -t lMETA_FILES_ARR < <(find "${lSEARCH_ROOT}" \( -path "*/${lAPP_NAME}-${lAPP_VERS}.dist-info/METADATA" -o -path "*/${lAPP_NAME}-${lAPP_VERS}*.egg-info/PKG-INFO" -o -path "*/${lAPP_NAME}.dist-info/METADATA" -o -path "*/${lAPP_NAME}*.egg-info/PKG-INFO" \) -type f 2>/dev/null | head -n5 || true)
+  for lMETA_FILE in "${lMETA_FILES_ARR[@]}"; do
+    # parse the header block only - the description body follows the first blank line
+    lHEADER="$(sed '/^$/q' "${lMETA_FILE}" | tr -d '\r' || true)"
+    [[ -z "${lHEADER}" ]] && continue
+    lLICENSE_EXPR="$(echo "${lHEADER}" | grep -m1 "^License-Expression:" | sed 's/^License-Expression:[[:space:]]*//' | tr -d '\r' || true)"
+    if [[ -n "${lLICENSE_EXPR}" ]]; then
+      echo "source=pip-metadata-local"
+      echo "supplier=PyPI"
+      echo "license_expr=${lLICENSE_EXPR}"
+      return 0
+    fi
+    lLICENSE_TOKEN="$(echo "${lHEADER}" | grep -m1 "^License:" | sed 's/^License:[[:space:]]*//' | tr -d '\r' || true)"
+    if [[ -n "${lLICENSE_TOKEN}" && "${lLICENSE_TOKEN}" != "UNKNOWN" ]]; then
+      echo "source=pip-metadata-local"
+      echo "supplier=PyPI"
+      echo "license=${lLICENSE_TOKEN}"
+      return 0
+    fi
+    local lCLASSIFIERS_ARR=()
+    local lCLASSIFIER=""
+    local lSPDX=""
+    mapfile -t lCLASSIFIERS_ARR < <(echo "${lHEADER}" | grep "^Classifier: License" | sed 's/^Classifier: License :: OSI Approved :: //; s/^Classifier: License :: //' | sort -u || true)
+    for lCLASSIFIER in "${lCLASSIFIERS_ARR[@]}"; do
+      lSPDX="$(map_trove_license_name "${lCLASSIFIER}")"
+      [[ -n "${lSPDX}" ]] && echo "license=${lSPDX}"
+    done
+    if [[ "${#lCLASSIFIERS_ARR[@]}" -gt 0 ]]; then
+      echo "source=pip-metadata-local"
+      echo "supplier=PyPI"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Kernel modules are resolved offline via modinfo on the extracted module file
+cra_resolve_kernel_module() {
+  local lSOURCE_PATH="${1:-}"
+  local lLOG_DIR="${2:-}"
+  local lMODULE_FILE=""
+  local lMODULE_LICENSE=""
+
+  lMODULE_FILE="$(echo "${lSOURCE_PATH}" | tr -d "'")"
+  lMODULE_FILE="${lMODULE_FILE/\/logs\//${lLOG_DIR}/}"
+  [[ -f "${lMODULE_FILE}" ]] || return 1
+  lMODULE_LICENSE="$(modinfo "${lMODULE_FILE}" 2>/dev/null | grep -m1 "^license:" | sed 's/^license:[[:space:]]*//' || true)"
+  [[ -n "${lMODULE_LICENSE}" ]] || return 1
+  echo "source=modinfo"
+  echo "supplier=Linux kernel project"
+  case "${lMODULE_LICENSE}" in
+  "GPL") echo "license=GPL-2.0-only" ;;
+  "GPL v2") echo "license=GPL-2.0-only" ;;
+  "Dual BSD/GPL")
+    echo "license=BSD"
+    echo "license=GPL-2.0-only"
+    ;;
+  "Dual MIT/GPL")
+    echo "license=MIT"
+    echo "license=GPL-2.0-only"
+    ;;
+  "Dual MPL/GPL")
+    echo "license=MPL-2.0"
+    echo "license=GPL-2.0-only"
+    ;;
+  "Proprietary") echo "license=Proprietary" ;;
+  *) echo "license=${lMODULE_LICENSE}" ;;
+  esac
 }
 
 map_debian_license_shortname() {

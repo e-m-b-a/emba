@@ -130,7 +130,7 @@ EOF
   [ "$(jq -r '.components[] | select(.name == "alpine-baselayout") | .properties[] | select(.name == "ema:cra:license-source") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "apk-installed-db" ]
   [ "$(jq -r '.components[] | select(.name == "untracked.bin") | .licenses' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "null" ]
   [ "$(jq -r '.components[] | select(.name == "untracked.bin") | .supplier.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "Unknown" ]
-  [ "$(jq -r '.properties[] | select(.name == "ema:cra:scope") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "package components resolvable from the extracted rootfs package databases (best-effort enrichment; the SBOM covers all components detected in the firmware)" ]
+  [ "$(jq -r '.properties[] | select(.name == "ema:cra:scope") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "package components and kernel modules resolvable from the extracted rootfs package databases (best-effort enrichment; the SBOM covers all components detected in the firmware)" ]
   grep -Fq "apt_2.6.1_copyright" "${CURL_CALLS}"
   grep -Fq "adduser_3.134_copyright" "${CURL_CALLS}"
 }
@@ -372,6 +372,62 @@ EOF
 
   [[ "${lRESULT}" == *"license=MIT License"* ]]
   [[ "${lRESULT}" != *"license_expr="* ]]
+}
+
+@test "F18 enriches kernel modules offline via modinfo" {
+  mkdir -p "${LOG_DIR}/firmware/usr/lib/modules/test"
+  printf 'license:        GPL\n' >"${LOG_DIR}/firmware/usr/lib/modules/test/test_mod.ko"
+  cat >"${TMP_DIR}/bin/modinfo" <<'EOF'
+#!/bin/bash
+lFILE="${@: -1}"
+grep "^license:" "${lFILE}" 2>/dev/null
+exit 0
+EOF
+  chmod 755 "${TMP_DIR}/bin/modinfo"
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-kmod", "type": "library", "group": "kernel_module", "name": "test_mod.ko", "version": "1.0", "properties": [{"name": "EMBA:sbom:source_location:1:source_path", "value": "'/logs/firmware/usr/lib/modules/test/test_mod.ko'"}]}
+  ]
+}
+EOF
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "test_mod.ko") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-2.0-only" ]
+  [ "$(jq -r '.components[] | select(.name == "test_mod.ko") | .supplier.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "Linux kernel project" ]
+  [ "$(jq -r '.components[] | select(.name == "test_mod.ko") | .properties[] | select(.name == "ema:cra:license-source") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "modinfo" ]
+}
+
+@test "F18 resolves pip packages offline from the extracted metadata" {
+  mkdir -p "${LOG_DIR}/firmware/usr/lib/python3/site-packages/fail2ban-1.0.2-py3.12.egg-info"
+  printf '%s
+' 'Metadata-Version: 2.1' 'Name: fail2ban' 'Version: 1.0.2' 'License: GPL' '' 'Fail2Ban scans log files' >"${LOG_DIR}/firmware/usr/lib/python3/site-packages/fail2ban-1.0.2-py3.12.egg-info/PKG-INFO"
+
+  local lRESULT=""
+  lRESULT="$(cra_resolve_pip_local fail2ban 1.0.2 "${LOG_DIR}/firmware" || true)"
+
+  [[ "${lRESULT}" == *"source=pip-metadata-local"* ]]
+  [[ "${lRESULT}" == *"license=GPL"* ]]
+}
+
+@test "F18 reports OS identification rows with supplier only" {
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-os", "type": "operating-system", "name": "debian_linux", "version": "12.7", "purl": "pkg:binary/debian/debian_linux@12.7?arch=x64&distro=debian-12", "supplier": {"name": "Unknown"}}
+  ]
+}
+EOF
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "debian_linux") | .supplier.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "Debian" ]
+  [ "$(<"${END_FILE}")" -eq 1 ]
 }
 
 @test "F18 keeps the dependency repair and report when no component is enriched" {

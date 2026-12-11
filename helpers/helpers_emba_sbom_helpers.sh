@@ -397,6 +397,11 @@ build_purl_identifier() {
 
   local lPURL_IDENTIFIER=""
 
+  # components without a name can not be represented in a purl
+  if [[ -z "${lAPP_NAME}" || "${lAPP_NAME}" == "NA" ]]; then
+    echo ""
+    return
+  fi
   if [[ "${lOS_IDENTIFIED}" == "NA" ]]; then
     lOS_IDENTIFIED="generic"
   fi

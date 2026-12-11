@@ -659,6 +659,11 @@ build_generic_purl() {
 
   lBIN_VENDOR=$(cut -d ':' -f2 <<<"${lCSV_RULE}") # field 2
   lBIN_NAME=$(cut -d ':' -f3 <<<"${lCSV_RULE}")   # field 3
+  # components without a name can not be represented in a purl
+  if [[ -z "${lBIN_NAME}" || "${lBIN_NAME}" == "NA" ]]; then
+    echo ""
+    return
+  fi
   if [[ -z "${lBIN_VENDOR}" ]]; then
     # backup mode for setting the vendor in the CPE to the software component
     lBIN_VENDOR="${lBIN_NAME}"
