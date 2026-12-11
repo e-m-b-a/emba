@@ -170,10 +170,15 @@ cra_resolve_deb() {
       if [[ "${lDEP5_CLAUSE}" == *" with "* ]]; then
         lDEP5_BASE="${lDEP5_CLAUSE%% with *}"
         lDEP5_EXCEPTION="${lDEP5_CLAUSE#* with }"
-        echo "exception=${lDEP5_EXCEPTION}"
       fi
-      lDEP5_TOKENS+="${lDEP5_BASE}"$'\n'
-    done < <(echo "${lDEP5_LINE}" | tr -d '"' | sed 's/[[:space:]]*,[[:space:]]*/\n/g; s/[[:space:]]*[Aa][Nn][Dd][[:space:]]*/\n/g; s/[[:space:]]*[Oo][Rr][[:space:]]*/\n/g' | sed '/^$/d')
+      # only shortname-shaped clauses are license declarations - free-text
+      # boilerplate lines (FSF permission notices and similar) must not be
+      # tokenized into garbage fragments
+      if [[ "${lDEP5_BASE}" =~ ^[A-Za-z0-9.+-]+$ ]]; then
+        [[ -n "${lDEP5_EXCEPTION}" ]] && echo "exception=${lDEP5_EXCEPTION}"
+        lDEP5_TOKENS+="${lDEP5_BASE}"$'\n'
+      fi
+    done < <(echo "${lDEP5_LINE}" | tr -d '"' | sed 's/[[:space:]]*,[[:space:]]*/\n/g; s/[[:space:]]and[[:space:]]/\n/gI; s/[[:space:]]or[[:space:]]/\n/gI' | sed '/^$/d')
   done < <(grep -h "^License:" "${lCOPYRIGHT_FILE}" | sed 's/^License:[[:space:]]*//' || true)
   lDEP5_TOKENS="$(echo "${lDEP5_TOKENS}" | sed '/^$/d' | sort -u)"
   if [[ -n "${lDEP5_TOKENS}" ]]; then
@@ -783,7 +788,7 @@ map_debian_license_shortname() {
 # end up in the CycloneDX license id field (the schema requires SPDX ids).
 cra_is_spdx_id() {
   local lLICENSE_TOKEN="${1:-}"
-  grep -Fxq "${lLICENSE_TOKEN}" <<EOF || return 1
+  grep -Fxq -- "${lLICENSE_TOKEN}" <<EOF || return 1
 0BSD
 AGPL-1.0-only
 AGPL-1.0-or-later

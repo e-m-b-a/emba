@@ -529,3 +529,37 @@ EOF
   [ ! -e "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json" ]
   [ "$(<"${END_FILE}")" -eq 0 ]
 }
+@test "F18 ignores free-text License boilerplate lines in DEP-5 files" {
+  cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"bom-ref": "ref-autoconf", "type": "library", "name": "autoconf", "version": "2.71-3", "purl": "pkg:deb/debian/autoconf@2.71-3?arch=all&distro=debian-12", "supplier": {"name": "Unknown"}}
+  ]
+}
+EOF
+  printf '%s\n' \
+    'Package: autoconf' \
+    'Status: install ok installed' \
+    'Version: 2.71-3' \
+    '' >"${LOG_DIR}/firmware/var/lib/dpkg/status"
+  cat >"${TMP_DIR}/bin/curl" <<'EOF'
+#!/bin/bash
+lOUT=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == "-o" ]]; then lOUT="$2"; shift 2; continue; fi
+  shift
+done
+printf '%s
+' 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/' 'Files: *' 'License: GPL-3+ with Autoconf-exception-3.0' 'License: This file is free software; the Free Software Foundation gives unlimited permission to copy and/or distribute it, with or without modifications, as long as this notice is preserved.' >"${lOUT}"
+exit 0
+EOF
+  chmod 755 "${TMP_DIR}/bin/curl"
+
+  F18_sbom_cra_enrichment
+
+  [ "$(jq -r '.components[] | select(.name == "autoconf") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-3.0-or-later" ]
+  [ "$(jq -r '.components[] | select(.name == "autoconf") | .properties[] | select(.name == "ema:cra:license-exception") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "Autoconf-exception-3.0" ]
+  [ -z "$(jq -r '.components[] | select(.name == "autoconf") | [.licenses[].license.name? // empty | select(test("disclaimer|software|notice"))] | join(",")' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" ]
+}
