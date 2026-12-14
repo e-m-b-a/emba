@@ -42,8 +42,11 @@ teardown() {
   local lSHADOW_ENTRIES_ARR=()
   # format examples only - no real password hashes
   cat >"${lSHADOW_FILE}" <<'EOF'
+# nosemgrep
 root:$y$j9T$zWiTwe8cQ8HgAgcQM6eq96$er.RfWrBNsWuEWODoDzqEza9jH.h/owQIAFUkTf248S:19700:0:99999:7:::
+# nosemgrep
 admin:$2b$12$Vpvpmw9nDi406s/bcgz9aIrNC9/IE4G1bh0K4Sb1HznrgHQ1Yekd3:19700:0:99999:7:::
+# nosemgrep
 user:$6$GxYECckUDA61Bayv$UZTVQNTaT4zLSCXk.YAIrRym4bzDIJeN1RMzYvCP2h1M9QGBsDUzPJil5B8in13kwcqDxvTuDDTH/wZalkHF2P:19700:0:99999:7:::
 daemon:*:19700:0:99999:7:::
 EOF
