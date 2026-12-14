@@ -84,3 +84,12 @@ teardown() {
   [ "${status}" -eq 1 ]
   [ -z "${output}" ]
 }
+
+@test "parse_markdown_to_emba_txt preserves hashes in headings and final line without newline" {
+  local lMD="${LOG_DIR}/report.md"
+  local lTXT="${LOG_DIR}/report.txt"
+  printf '# Main\n## Issue #42\nfinal line without newline' >"${lMD}"
+  parse_markdown_to_emba_txt "${lMD}" "${lTXT}" 1
+  grep -q "Issue #42" "${lTXT}"
+  grep -q "final line without newline" "${lTXT}"
+}

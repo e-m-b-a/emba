@@ -13,7 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
-# Contributor(s): Mihai Macarie
+# Contributor(s): Mihai Macarie, Manoj7ar
 
 # Description:  Functions for handling paths and other file/directories based operations
 #               Access:
@@ -325,7 +325,9 @@ mod_path() {
   done
 
   # one path per line - the modules read the output via mapfile
-  printf '%s\n' "${lRET_PATHS_ARR[@]}"
+  if ((${#lRET_PATHS_ARR[@]} > 0)); then
+    printf '%s\n' "${lRET_PATHS_ARR[@]}"
+  fi
 }
 
 mod_path_array() {
@@ -388,7 +390,7 @@ create_log_dir() {
 
 config_list() {
   if [[ -f "${1:-}" ]]; then
-    if [[ "$(wc -l "${1:-}" | cut -d\  -f1 2>/dev/null)" -gt 0 ]]; then
+    if [[ -s "${1:-}" ]]; then
       local lSTRING_ARR=()
       readarray -t lSTRING_ARR <"${1:-}"
       local lLIST=""
