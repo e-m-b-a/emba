@@ -1398,6 +1398,10 @@ identify_networking_emulation() {
   local lARCH_END="${2:-}"
   local lINIT_FILE="${3:-}"
 
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+
   sub_module_title "Network identification ${lINIT_FILE} - ${KINIT} - ${lARCH_END} - ${lIMAGE_NAME}"
 
   print_output "[*] Test basic emulation and identify network settings.\\n"
@@ -1611,6 +1615,19 @@ run_network_id_emulation() {
   print_ln
   print_output "[*] Starting firmware emulation for network identification - ${ORANGE}${lQEMU_BIN} / ${lARCH_END} / ${lIMAGE_NAME}${NC} ... use Ctrl-a + x to exit"
   print_ln
+
+  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
+  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
+  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
+  lQEMU_DISK="$(sanitize_shell_input "${lQEMU_DISK}")"
+  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
+  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
+  lCPU="$(sanitize_shell_input "${lCPU}")"
+  lQEMU_NETWORK="$(sanitize_shell_input "${lQEMU_NETWORK}")"
+  lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
 
   # timeout ensures we are able to end this somewhere in the future - just in case something goes wrong
   write_script_exec "timeout --preserve-status --signal SIGINT 2000 ${lQEMU_BIN} -m 2048 -M ${lQEMU_MACHINE} ${lCPU} -kernel ${lKERNEL} ${lQEMU_DISK} -append \"root=${lQEMU_ROOTFS} console=${lCONSOLE} nandsim.parts=64,64,64,64,64,64,64,64,64,64 ${KINIT} rw debug ignore_loglevel print-fatal-signals=1 EMBA_NET=${EMBA_NET} EMBA_NVRAM=${EMBA_NVRAM} EMBA_KERNEL=${EMBA_KERNEL} EMBA_ETC=${EMBA_ETC} user_debug=0 firmadyne.syscall=1\" -nographic ${lQEMU_NETWORK} ${lQEMU_PARAMS} -serial file:${LOG_PATH_MODULE}/qemu.initial.serial.log -serial telnet:localhost:4321,server,nowait -serial unix:/tmp/qemu.${lIMAGE_NAME}.S1,server,nowait -monitor unix:/tmp/qemu.${lIMAGE_NAME},server,nowait ; pkill -9 -f tail.*-F.*\"${LOG_PATH_MODULE}\"" /tmp/do_not_create_run.sh 2
@@ -2161,6 +2178,14 @@ setup_network_emulation() {
   lVLAN_ID="$(cut -d\; -f5 <<<"${lIPS_INT_VLAN_CFG}")"        # field 5
   lNETWORK_MODE="$(cut -d\; -f6 <<<"${lIPS_INT_VLAN_CFG}")"   # field 6
 
+  # Sanitize all user-controlled inputs to prevent command injection
+  lIP_ADDRESS=$(sanitize_shell_input "${lIP_ADDRESS}")
+  lNETWORK_DEVICE=$(sanitize_shell_input "${lNETWORK_DEVICE}")
+  lETH_INT=$(sanitize_shell_input "${lETH_INT}")
+  lNETWORK_MODE=$(sanitize_shell_input "${lNETWORK_MODE}")
+
+  lVLAN_ID=$(sanitize_shell_input "${lVLAN_ID}")
+
   # a br interface with a number ... eg br0, br1 ... but no br-lan interface
   if [[ "${lNETWORK_DEVICE}" == *"br"* ]] && [[ "${lNETWORK_DEVICE}" == *[0-9]* ]]; then
     BR_NUM="${lNETWORK_DEVICE/br/}"
@@ -2661,6 +2686,20 @@ run_qemu_final_emulation() {
   print_ln
   print_output "[*] Starting firmware emulation ${ORANGE}${lQEMU_BIN} / ${lARCH_END} / ${lIMAGE_NAME} / ${lIP_ADDRESS}${NC} ... use Ctrl-a + x to exit"
   print_ln
+
+  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
+  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
+  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
+  lQEMU_DISK="$(sanitize_shell_input "${lQEMU_DISK}")"
+  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
+  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
+  lCPU="$(sanitize_shell_input "${lCPU}")"
+  lQEMU_NETWORK="$(sanitize_shell_input "${lQEMU_NETWORK}")"
+  lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  lIP_ADDRESS="$(sanitize_shell_input "${lIP_ADDRESS}")"
 
   write_script_exec "echo -e \"[*] Starting firmware emulation ${ORANGE}${lQEMU_BIN} / ${lARCH_END} / ${lIMAGE_NAME} / ${lIP_ADDRESS}${NC} ... use Ctrl-a + x to exit\n\"" "${ARCHIVE_PATH}"/run.sh 0
   write_script_exec "echo -e \"[*] For emulation state please monitor the ${ORANGE}qemu.serial.log${NC} file\n\"" "${ARCHIVE_PATH}"/run.sh 0
