@@ -87,6 +87,7 @@ L10_system_emulation() {
 
         if [[ -v ARCHIVE_PATH ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]]; then
           IMAGE_NAME="$(tr ' ' '\n' <"${ARCHIVE_PATH}"/run.sh | grep -o "file=.*" | cut -d '/' -f2)"
+          IMAGE_NAME="${IMAGE_NAME//[^a-zA-Z0-9_.-]/_}"
           print_output "[*] Identified IMAGE_NAME: ${ORANGE}${IMAGE_NAME}${NC}" "no_log"
           print_output "[+] Startup script (run.sh) found in old logs ... restarting emulation process now"
           mapfile -t HOSTNETDEV_ARR < <(grep "ip link set.*up" "${ARCHIVE_PATH}"/run.sh | awk '{print $4}' | sort -u)
@@ -200,6 +201,7 @@ L10_system_emulation() {
 
       if [[ -v ARCHIVE_PATH ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]]; then
         IMAGE_NAME="$(tr ' ' '\n' <"${ARCHIVE_PATH}"/run.sh | grep -o "file=.*" | cut -d '/' -f2)"
+        IMAGE_NAME="${IMAGE_NAME//[^a-zA-Z0-9_.-]/_}"
         print_output "[*] Identified IMAGE_NAME: ${ORANGE}${IMAGE_NAME}${NC}" "no_log"
         print_output "[+] Identified emulation startup script (run.sh) in ARCHIVE_PATH ... starting emulation process for further analysis" "no_log"
         print_ln
@@ -295,6 +297,7 @@ create_emulation_filesystem() {
   export DEVICE="NA"
   export IMAGE_NAME=""
   IMAGE_NAME="$(basename "${lROOT_PATH}")_${lARCH_END}-${RANDOM}"
+  IMAGE_NAME="${IMAGE_NAME//[^a-zA-Z0-9_.-]/_}"
 
   export MNT_POINT="${LOG_PATH_MODULE}/emulation_tmp_fs_EMBA"
   if [[ -d "${MNT_POINT}" ]]; then
@@ -550,6 +553,9 @@ main_emulation() {
     print_output "[*] Processing init files:"
     local lINIT_FILE=""
     while read -r lINIT_FILE; do
+      if ! [[ "${lINIT_FILE}" =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
+        continue
+      fi
       # check the number of '/' in our possible init file
       # if we are too deep (-gt 5) then we will skip this init entry
       # usually this looks the following
@@ -561,6 +567,9 @@ main_emulation() {
       lINIT_FILES_ARR+=("${lINIT_FILE}")
       echo "${lINIT_FILE}" | tee -a "${LOG_FILE}"
     done <"${LOG_PATH_MODULE}"/firmadyne_init
+    if [[ "${#lINIT_FILES_ARR[@]}" -eq 0 ]]; then
+      lINIT_FILES_ARR+=("/dummy_init")
+    fi
   else
     print_output "[-] WARNING: init file not created! Processing backup dummy init"
     lINIT_FILES_ARR+=("/dummy_init")
@@ -649,8 +658,10 @@ main_emulation() {
     if file "${MNT_POINT}""${lINIT_FILE}" | grep -q "text executable\|ASCII text"; then
       # we deal with a startup script
       lINIT_OUT="${MNT_POINT}""${lINIT_FILE}"
-
-      export KINIT="init=${lINIT_FILE}"
+      # we use the found init file as init kernel value:
+      if [[ "${lINIT_FILE}" =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
+        export KINIT="init=${lINIT_FILE}"
+      fi
 
       find "${lINIT_OUT}" -xdev -maxdepth 1 -ls || true
       print_output "[*] Backup original init file ${ORANGE}${lINIT_OUT}${NC}"
