@@ -50,7 +50,7 @@ admin:$2b$12$Vpvpmw9nDi406s/bcgz9aIrNC9/IE4G1bh0K4Sb1HznrgHQ1Yekd3:19700:0:99999
 user:$6$GxYECckUDA61Bayv$UZTVQNTaT4zLSCXk.YAIrRym4bzDIJeN1RMzYvCP2h1M9QGBsDUzPJil5B8in13kwcqDxvTuDDTH/wZalkHF2P:19700:0:99999:7:::
 daemon:*:19700:0:99999:7:::
 EOF
-  mapfile -t lSHADOW_ENTRIES_ARR <"${lSHADOW_FILE}"
+  mapfile -t lSHADOW_ENTRIES_ARR < <(grep -v '^#' "${lSHADOW_FILE}")
 
   search_shadow
 
