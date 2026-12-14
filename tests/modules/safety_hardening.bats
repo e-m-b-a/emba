@@ -49,3 +49,52 @@ teardown() {
 
   [ "${lRULE_OUT}" = ":OpenWrt:openwrt:23.05.2" ]
 }
+
+@test "L10 network identification sanitizes forged VLAN ID command injection in serial log" {
+  # shellcheck source=helpers/helpers_emba_print.sh
+  source "${HELP_DIR}/helpers_emba_print.sh"
+  # shellcheck source=modules/L10_system_emulation.sh
+  source "${MOD_DIR}/L10_system_emulation.sh"
+
+  print_output() { :; }
+  print_ln() { :; }
+  sub_module_title() { :; }
+  color_qemu_log() { :; }
+  write_network_config_to_filesystem() { :; }
+  ifconfig() { :; }
+  ip() { :; }
+
+  export D_END="eb"
+  export L10_DEBUG_MODE=0
+  export L10_CSV_LOG="${TMP_DIR}/l10.csv"
+  export IPS_INT_VLAN=()
+  export SERVICES_STARTUP=()
+  export UDP_SERVICES_STARTUP=()
+  export TCP_SERVICES_STARTUP=()
+  export PANICS=()
+  export MISSING_FILES=()
+  export NVRAMS=()
+
+  local lMARKER="${TMP_DIR}/l10_vlan_rce_marker"
+  cat >"${LOG_PATH_MODULE}/qemu.initial.serial.log" <<EOF
+[    1.000000] __inet_insert_ifa[PID: 139 (ifconfig)]: device:br0 ifa:0xc0a80001
+[    1.100000] br_add_if[PID: 246 (brctl)]: br:br0 dev:eth1.1\$(touch\${IFS}${lMARKER})
+[    1.200000] br_add_if[PID: 247 (brctl)]: br:br0 dev:eth0.200
+EOF
+
+  get_networking_details_emulation "test_img"
+  [ "${#IPS_INT_VLAN[@]}" -gt 0 ]
+
+  local lCFG=""
+  local lFOUND_VALID_VLAN=0
+  for lCFG in "${IPS_INT_VLAN[@]}"; do
+    [[ "${lCFG}" != *'$('* ]]
+    if [[ "${lCFG}" == *";eth0;200;bridge" ]]; then
+      lFOUND_VALID_VLAN=1
+    fi
+    setup_network_emulation "${lCFG}"
+  done
+  [ "${lFOUND_VALID_VLAN}" -eq 1 ]
+  sleep 0.2
+  [ ! -e "${lMARKER}" ]
+}
