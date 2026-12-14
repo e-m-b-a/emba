@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Benedikt Kuehne, Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description: LocalAI questioning module for container #2
 # Note:        Important requirement for Q-modules is the self termination when a certain phase ends
