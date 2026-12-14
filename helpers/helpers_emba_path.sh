@@ -13,7 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
-# Contributor(s): Mihai Macarie
+# Contributor(s): Mihai Macarie, Manoj7ar
 
 # Description:  Functions for handling paths and other file/directories based operations
 #               Access:

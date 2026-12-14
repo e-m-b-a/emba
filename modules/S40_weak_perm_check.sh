@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description:  Scans everything for setuid, setgid, world writable and shadow files and checks if all rc.d and init.d files
 #               have weak permissions.

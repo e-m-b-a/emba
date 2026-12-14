@@ -14,7 +14,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Pascal Eckmann,
-# Contributors: Michael Messner, Stefan Haboeck
+# Contributors: Michael Messner, Stefan Haboeck, Manoj7ar
 
 # set DEBUG to 1 to enable further debug messages
 : "${DEBUG:=0}"
