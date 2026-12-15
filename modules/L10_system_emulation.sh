@@ -2673,6 +2673,17 @@ run_qemu_final_emulation() {
 
   check_qemu_instance_l10
 
+  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
+  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
+  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
+  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
+  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
+  lCPU="$(sanitize_shell_input "${lCPU}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  lIP_ADDRESS="$(sanitize_shell_input "${lIP_ADDRESS}")"
+
   print_output "[*] Qemu parameters used in run mode:"
   print_output "$(indent "MACHINE: ${ORANGE}${lQEMU_MACHINE}${NC}")"
   print_output "$(indent "KERNEL: ${ORANGE}${lKERNEL}${NC}")"
@@ -2686,19 +2697,6 @@ run_qemu_final_emulation() {
   print_ln
   print_output "[*] Starting firmware emulation ${ORANGE}${lQEMU_BIN} / ${lARCH_END} / ${lIMAGE_NAME} / ${lIP_ADDRESS}${NC} ... use Ctrl-a + x to exit"
   print_ln
-
-  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
-  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
-  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
-  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
-  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
-  lCPU="$(sanitize_shell_input "${lCPU}")"
-  lQEMU_NETWORK="$(sanitize_shell_input "${lQEMU_NETWORK}")"
-  lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
-  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
-  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
-  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
-  lIP_ADDRESS="$(sanitize_shell_input "${lIP_ADDRESS}")"
 
   write_script_exec "echo -e \"[*] Starting firmware emulation ${ORANGE}${lQEMU_BIN} / ${lARCH_END} / ${lIMAGE_NAME} / ${lIP_ADDRESS}${NC} ... use Ctrl-a + x to exit\n\"" "${ARCHIVE_PATH}"/run.sh 0
   write_script_exec "echo -e \"[*] For emulation state please monitor the ${ORANGE}qemu.serial.log${NC} file\n\"" "${ARCHIVE_PATH}"/run.sh 0
