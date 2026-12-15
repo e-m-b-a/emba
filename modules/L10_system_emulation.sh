@@ -1602,6 +1602,19 @@ run_network_id_emulation() {
 
   check_qemu_instance_l10
 
+  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
+  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
+  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
+  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
+  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
+  lCPU="$(sanitize_shell_input "${lCPU}")"
+  lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  # no user controlled data:
+  # * lQEMU_NETWORK
+
   print_output "[*] Qemu parameters used in network detection mode:"
   print_output "$(indent "MACHINE: ${ORANGE}${lQEMU_MACHINE}${NC}")"
   print_output "$(indent "KERNEL: ${ORANGE}${lKERNEL}${NC}")"
@@ -1615,18 +1628,6 @@ run_network_id_emulation() {
   print_ln
   print_output "[*] Starting firmware emulation for network identification - ${ORANGE}${lQEMU_BIN} / ${lARCH_END} / ${lIMAGE_NAME}${NC} ... use Ctrl-a + x to exit"
   print_ln
-
-  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
-  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
-  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
-  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
-  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
-  lCPU="$(sanitize_shell_input "${lCPU}")"
-  lQEMU_NETWORK="$(sanitize_shell_input "${lQEMU_NETWORK}")"
-  lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
-  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
-  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
-  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
 
   # timeout ensures we are able to end this somewhere in the future - just in case something goes wrong
   write_script_exec "timeout --preserve-status --signal SIGINT 2000 ${lQEMU_BIN} -m 2048 -M ${lQEMU_MACHINE} ${lCPU} -kernel ${lKERNEL} ${lQEMU_DISK} -append \"root=${lQEMU_ROOTFS} console=${lCONSOLE} nandsim.parts=64,64,64,64,64,64,64,64,64,64 ${KINIT} rw debug ignore_loglevel print-fatal-signals=1 EMBA_NET=${EMBA_NET} EMBA_NVRAM=${EMBA_NVRAM} EMBA_KERNEL=${EMBA_KERNEL} EMBA_ETC=${EMBA_ETC} user_debug=0 firmadyne.syscall=1\" -nographic ${lQEMU_NETWORK} ${lQEMU_PARAMS} -serial file:${LOG_PATH_MODULE}/qemu.initial.serial.log -serial telnet:localhost:4321,server,nowait -serial unix:/tmp/qemu.${lIMAGE_NAME}.S1,server,nowait -monitor unix:/tmp/qemu.${lIMAGE_NAME},server,nowait ; pkill -9 -f tail.*-F.*\"${LOG_PATH_MODULE}\"" /tmp/do_not_create_run.sh 2
