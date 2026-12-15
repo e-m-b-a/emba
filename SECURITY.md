@@ -15,7 +15,7 @@ There are multiple reasons for that:
 
 # Hall of Thanks
 
-The following security researchers took the time to analyze _EMBA_, identify vulnerabilities and report these vulnerabilities.
+The following security researchers took the time to analyze _EMBA_, identified vulnerabilities and reported these vulnerabilities.
 * https://github.com/F0rtun3-Z
 * https://github.com/Fortune-zfc
 
