@@ -124,11 +124,16 @@ rpm_pkg_mgmt_analysis_threader() {
   lRPM_DIR="$(dirname "${lPACKAGE_FILE}" || true)"
   # print_output "[*] Testing RPM directory ${lRPM_DIR} with PACKAGE_AND_VERSION: ${lPACKAGE_AND_VERSION}" "no_log"
 
-  lAPP_VERS=$(rpm -qi --dbpath "${lRPM_DIR}" "${lPACKAGE_AND_VERSION}" | grep "^Version" || true)
+  if [[ "${lPACKAGE_AND_VERSION}" == -* ]]; then
+    write_log "[!] Skipping package with malicious name starting with -: ${lPACKAGE_AND_VERSION}"
+    return
+  fi
+
+  lAPP_VERS=$(rpm -qi --dbpath "${lRPM_DIR}" -- "${lPACKAGE_AND_VERSION}" | grep "^Version" || true)
   lAPP_VERS="${lAPP_VERS/*:\ /}"
   lAPP_VERS=$(clean_package_details "${lAPP_VERS}")
 
-  lAPP_NAME=$(rpm -qi --dbpath "${lRPM_DIR}" "${lPACKAGE_AND_VERSION}" | grep "^Name" || true)
+  lAPP_NAME=$(rpm -qi --dbpath "${lRPM_DIR}" -- "${lPACKAGE_AND_VERSION}" | grep "^Name" || true)
   lAPP_NAME="${lAPP_NAME/*:\ /}"
   lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
 
@@ -136,16 +141,16 @@ rpm_pkg_mgmt_analysis_threader() {
     return
   fi
 
-  lAPP_LIC=$(rpm -qi --dbpath "${lRPM_DIR}" "${lPACKAGE_AND_VERSION}" | grep "^License" || true)
+  lAPP_LIC=$(rpm -qi --dbpath "${lRPM_DIR}" -- "${lPACKAGE_AND_VERSION}" | grep "^License" || true)
   lAPP_LIC="${lAPP_LIC/*:\ /}"
   lAPP_LIC=$(clean_package_details "${lAPP_LIC}")
 
-  lAPP_ARCH=$(rpm -qi --dbpath "${lRPM_DIR}" "${lPACKAGE_AND_VERSION}" | grep "^Architecture" || true)
+  lAPP_ARCH=$(rpm -qi --dbpath "${lRPM_DIR}" -- "${lPACKAGE_AND_VERSION}" | grep "^Architecture" || true)
   lAPP_ARCH="${lAPP_ARCH/*:\ /}"
   lAPP_ARCH=$(clean_package_details "${lAPP_ARCH}")
 
-  mapfile -t lAPP_DEPS_ARR < <(rpm -qR --dbpath "${lRPM_DIR}" "${lPACKAGE_AND_VERSION}" || true)
-  mapfile -t lAPP_FILES_ARR < <(rpm -ql --dbpath "${lRPM_DIR}" "${lPACKAGE_AND_VERSION}" || true)
+  mapfile -t lAPP_DEPS_ARR < <(rpm -qR --dbpath "${lRPM_DIR}" -- "${lPACKAGE_AND_VERSION}" || true)
+  mapfile -t lAPP_FILES_ARR < <(rpm -ql --dbpath "${lRPM_DIR}" -- "${lPACKAGE_AND_VERSION}" || true)
 
   lAPP_VENDOR="${lAPP_NAME}"
   lCPE_IDENTIFIER=$(build_cpe_identifier ":${lAPP_VENDOR}:${lAPP_NAME}:${lAPP_VERS}")

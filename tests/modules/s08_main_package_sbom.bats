@@ -86,3 +86,23 @@ teardown() {
   lRESULT="$(clean_package_versions "1.2.3,4")"
   [ "${lRESULT}" = "1.2.3.4" ]
 }
+
+@test "rpm_pkg_mgmt_analysis_threader rejects package name starting with dash" {
+  source "${MOD_DIR}/S08_main_package_sbom_modules/S08_submodule_rpm_pkg_mgmt_parser.sh"
+  local lPACKAGE_FILE="/tmp/test.rpm"
+  local lPACKAGE_AND_VERSION="-malicious-package"
+  local lRESULT=""
+  rpm_pkg_mgmt_analysis_threader "rpm" "linux" "${lPACKAGE_FILE}" "${lPACKAGE_AND_VERSION}"
+  lRESULT="$(cat "${LOG_FILE}" 2>/dev/null || true)"
+  [[ "${lRESULT}" == *"Skipping package with malicious name"* ]]
+}
+
+@test "rpm_pkg_mgmt_analysis_threader accepts normal package name" {
+  source "${MOD_DIR}/S08_main_package_sbom_modules/S08_submodule_rpm_pkg_mgmt_parser.sh"
+  local lPACKAGE_FILE="/tmp/test.rpm"
+  local lPACKAGE_AND_VERSION="normal-package-1.0"
+  local lRESULT=""
+  rpm_pkg_mgmt_analysis_threader "rpm" "linux" "${lPACKAGE_FILE}" "${lPACKAGE_AND_VERSION}"
+  lRESULT="$(cat "${LOG_FILE}" 2>/dev/null || true)"
+  [[ "${lRESULT}" != *"Skipping package with malicious name"* ]]
+}
