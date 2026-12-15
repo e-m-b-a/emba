@@ -1043,3 +1043,28 @@ print_date() {
   local LANG=""
   LANG=en date
 }
+
+sanitize_kernel_config() {
+  local lINPUT_CONFIG="${1:-}"
+  local lOUTPUT_CONFIG="${2:-}"
+
+  if ! [[ -f "${lINPUT_CONFIG}" ]]; then
+    print_output "[-] Invalid config file for sanitization: ${lINPUT_CONFIG}" "no_log"
+    return 1
+  fi
+
+  # Remove lines containing dangerous shell constructs
+  # Pattern matches: $(...), ${...}, `...`
+  grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
+
+  local lORIGINAL_LINES
+  local lSANITIZED_LINES
+  lORIGINAL_LINES="$(wc -l <"${lINPUT_CONFIG}")"
+  lSANITIZED_LINES="$(wc -l <"${lOUTPUT_CONFIG}")"
+
+  if [[ "${lORIGINAL_LINES}" -ne "${lSANITIZED_LINES}" ]]; then
+    local lREMOVED
+    lREMOVED="$((lORIGINAL_LINES - lSANITIZED_LINES))"
+    print_output "[!] Removed ${lREMOVED} lines with potential shell injection from kernel config" "no_log"
+  fi
+}
