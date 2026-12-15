@@ -1607,7 +1607,11 @@ run_network_id_emulation() {
   lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
   lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
   lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
-  lCPU="$(sanitize_shell_input "${lCPU}")"
+  if [[ "${lCPU}" == "-cpu "* ]]; then
+    lCPU="-cpu $(sanitize_shell_input "${lCPU#-cpu }")"
+  else
+    lCPU=""
+  fi
   lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
   lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
   lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
@@ -2678,7 +2682,11 @@ run_qemu_final_emulation() {
   lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
   lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
   lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
-  lCPU="$(sanitize_shell_input "${lCPU}")"
+  if [[ "${lCPU}" == "-cpu "* ]]; then
+    lCPU="-cpu $(sanitize_shell_input "${lCPU#-cpu }")"
+  else
+    lCPU=""
+  fi
   lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
   lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
   lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
