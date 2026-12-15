@@ -1057,14 +1057,16 @@ sanitize_kernel_config() {
   # Pattern matches: $(...), ${...}, `...`
   # shellcheck disable=SC2016
   grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
+  local lGREP_EXIT=$?
+  [[ ${lGREP_EXIT} -eq 0 || ${lGREP_EXIT} -eq 1 ]] || return 1
 
-  local lORIGINAL_LINES
-  local lSANITIZED_LINES
+  local lORIGINAL_LINES=""
+  local lSANITIZED_LINES=""
   lORIGINAL_LINES="$(wc -l <"${lINPUT_CONFIG}")"
   lSANITIZED_LINES="$(wc -l <"${lOUTPUT_CONFIG}")"
 
   if [[ "${lORIGINAL_LINES}" -ne "${lSANITIZED_LINES}" ]]; then
-    local lREMOVED
+    local lREMOVED=""
     lREMOVED="$((lORIGINAL_LINES - lSANITIZED_LINES))"
     print_output "[!] Removed ${lREMOVED} lines with potential shell injection from kernel config" "no_log"
   fi
