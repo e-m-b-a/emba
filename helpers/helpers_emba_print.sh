@@ -1055,6 +1055,7 @@ sanitize_kernel_config() {
 
   # Remove lines containing dangerous shell constructs
   # Pattern matches: $(...), ${...}, `...`
+  # shellcheck disable=SC2016
   grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
 
   local lORIGINAL_LINES
