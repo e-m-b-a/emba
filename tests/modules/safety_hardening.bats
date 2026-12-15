@@ -122,6 +122,10 @@ EOF
   lSANITIZED="$(sanitize_shell_input "${lINPUT}")"
   [ "${lSANITIZED}" = "testnewline" ]
 
+  lINPUT=$'test\nnewline'
+  lSANITIZED="$(sanitize_shell_input "${lINPUT}")"
+  [ "${lSANITIZED}" = "testnewline" ]
+
   lINPUT="valid_name-123.conf"
   lSANITIZED="$(sanitize_shell_input "${lINPUT}")"
   [ "${lSANITIZED}" = "valid_name-123.conf" ]
