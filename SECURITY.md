@@ -13,7 +13,15 @@ There are multiple reasons for that:
 * _EMBA_ automatically builds and boots a firmware image based on the untrusted firmware under test.
 * _EMBA_ is heavily based on a lot of different components that are sometimes outdated and not well maintained anymore.
 
-## Reporting a Vulnerability
+# Hall of Thanks
+
+The following security researchers took the time to analyze _EMBA_, identify vulnerabilities and report these vulnerabilities.
+* https://github.com/F0rtun3-Z
+* https://github.com/Fortune-zfc
+
+Thank you for your support!
+
+# Reporting a Vulnerability
 
 If there is a security problem within _EMBA_ please open an issue or contact us via one of the following ways:
 * [Open an Issue](https://github.com/e-m-b-a/emba/issues)
