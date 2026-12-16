@@ -1043,10 +1043,40 @@ print_date() {
   LANG=en date
 }
 
+sanitize_kernel_config() {
+  local lINPUT_CONFIG="${1:-}"
+  local lOUTPUT_CONFIG="${2:-}"
+
+  if ! [[ -f "${lINPUT_CONFIG}" ]]; then
+    print_output "[-] Invalid config file for sanitization: ${lINPUT_CONFIG}" "no_log"
+    return 1
+  fi
+
+  # Remove lines containing dangerous shell constructs
+  # Pattern matches: $(...), ${...}, `...`
+  # shellcheck disable=SC2016
+  grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
+  local lGREP_EXIT=$?
+  [[ ${lGREP_EXIT} -eq 0 || ${lGREP_EXIT} -eq 1 ]] || return 1
+
+  local lORIGINAL_LINES=""
+  local lSANITIZED_LINES=""
+  lORIGINAL_LINES="$(wc -l <"${lINPUT_CONFIG}")"
+  lSANITIZED_LINES="$(wc -l <"${lOUTPUT_CONFIG}")"
+
+  if [[ "${lORIGINAL_LINES}" -ne "${lSANITIZED_LINES}" ]]; then
+    local lREMOVED=""
+    lREMOVED="$((lORIGINAL_LINES - lSANITIZED_LINES))"
+    print_output "[!] Removed ${lREMOVED} lines with potential shell injection from kernel config" "no_log"
+  fi
+}
+
 sanitize_shell_input() {
   local lINPUT="${1:-}"
+  local lADDITIONAL_WHITE_LIST_CHARACTERS="${2:-}"
+
   # Remove all dangerous shell metacharacters and non-printable characters
   # Allow: alphanumeric, underscore, hyphen, dot, colon, slash only
   # Use tr to filter entire input stream including newlines
-  printf '%s' "${lINPUT}" | tr -cd 'a-zA-Z0-9_./:-'
+  printf '%s' "${lINPUT}" | tr -cd "a-zA-Z0-9_./:${lADDITIONAL_WHITE_LIST_CHARACTERS}-"
 }

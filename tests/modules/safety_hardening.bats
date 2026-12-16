@@ -1,5 +1,7 @@
 #!/usr/bin/env bats
 
+bats_require_minimum_version 1.5.0
+
 # EMBA - EMBEDDED LINUX ANALYZER
 #
 # Copyright 2026-2026 Siemens Energy AG
@@ -48,6 +50,32 @@ teardown() {
   lRULE_OUT="$(get_csv_rule "OpenWrt 23.05.2" "sed -E 's/(OpenWrt) ([0-9.]+)/:\\1:openwrt:\\2/'")"
 
   [ "${lRULE_OUT}" = ":OpenWrt:openwrt:23.05.2" ]
+}
+
+@test "sanitize_kernel_config removes shell injection constructs" {
+  local lTEST_CONFIG="${TMP_DIR}/test_config.cfg"
+  local lSANITIZED_CONFIG="${TMP_DIR}/sanitized_config.cfg"
+
+  cat >"${lTEST_CONFIG}" <<EOF
+CONFIG_ABC=value
+CONFIG_INITRAMFS_SOURCE="\$(rm -rf /)"
+CONFIG_VALID=something
+CONFIG_BACKTICK=\`whoami\`
+CONFIG_BRACE=\${HOME}
+CONFIG_NESTED="\$(echo \$(whoami))"
+EOF
+
+  source "${HELP_DIR}/helpers_emba_print.sh"
+  sanitize_kernel_config "${lTEST_CONFIG}" "${lSANITIZED_CONFIG}"
+
+  [ -f "${lSANITIZED_CONFIG}" ]
+
+  grep -q "CONFIG_ABC=value" "${lSANITIZED_CONFIG}"
+  grep -q "CONFIG_VALID=something" "${lSANITIZED_CONFIG}"
+  run ! grep -q 'CONFIG_INITRAMFS_SOURCE' "${lSANITIZED_CONFIG}"
+  run ! grep -q 'CONFIG_BACKTICK' "${lSANITIZED_CONFIG}"
+  run ! grep -q 'CONFIG_BRACE' "${lSANITIZED_CONFIG}"
+  run ! grep -q 'CONFIG_NESTED' "${lSANITIZED_CONFIG}"
 }
 
 @test "L10 network identification sanitizes forged VLAN ID command injection in serial log" {
