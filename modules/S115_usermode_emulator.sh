@@ -309,6 +309,7 @@ prepare_emulator() {
     print_output "[!] Is the qemu package installed?"
     print_output "$(indent "We can't find it!")"
     print_output "$(indent "$(red "Terminating Emulation module now.\\n")")"
+    module_end_log S115_usermode_emulator 0
     exit 1
   fi
 
@@ -319,7 +320,7 @@ prepare_emulator() {
 
     print_output "[*] Preparing the environment for usermode emulation"
     if [[ -e "${lEMU_TARGET}" || -L "${lEMU_TARGET}" ]]; then
-      print_output "[-] Removing untrusted or mismatched emulator binary at ${ORANGE}${lEMU_TARGET}${NC}"
+      print_output "[*] Removing untrusted or mismatched emulator binary at ${ORANGE}${lEMU_TARGET}${NC}"
       rm -rf -- "${lEMU_TARGET}" || {
         print_output "[-] Issues removing untrusted emulator ${lEMU_TARGET}"
         return
