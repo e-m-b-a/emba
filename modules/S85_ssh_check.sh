@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description:  Looks for ssh-related files and checks squid configuration.
 #               Checks for the XZ backdoor documented as CVE-2024-3094
@@ -58,7 +59,7 @@ check_lzma_backdoor() {
   local lCHECK=0
 
   # shellcheck disable=SC2016
-  mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF"' _ || true)
+  mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lSSH_FILE in "${lSSH_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lSSH_FILE/:*/}${NC}:" "no_log"
 
@@ -82,7 +83,7 @@ check_lzma_backdoor() {
 
   # letz find the library directly in the system:
   # shellcheck disable=SC2016
-  mapfile -t lLZMA_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*liblzma.so.5*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF"' _ || true)
+  mapfile -t lLZMA_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*liblzma.so.5*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lLZMA_FILE in "${lLZMA_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lLZMA_FILE/:*/}${NC}:" "no_log"
     if [[ "${lLZMA_FILE/:*/}" == *"5.6.0"* ]] || [[ "${lLZMA_FILE/:*/}" == *"5.6.1"* ]]; then
@@ -97,7 +98,7 @@ check_lzma_backdoor() {
 
   # check for the xz binary in the vulnerable version
   # shellcheck disable=SC2016
-  mapfile -t lXZ_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "xz" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF"' _ || true)
+  mapfile -t lXZ_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "xz" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lXZ_FILE in "${lXZ_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lXZ_FILE/:*/}${NC}:" "no_log"
     lXZ_V_OUT=$(strings "${lXZ_FILE/:*/}" | grep "5\.6\.[01]" || true)
@@ -172,6 +173,7 @@ check_squid() {
   sub_module_title "Check squid"
   local lSQUID_FILE=""
   local lCHECK=0
+  local lCONF_FOUND=0
   local lSQUID_E=""
   local lSQUID_PATHS_ARR=()
 
@@ -183,7 +185,8 @@ check_squid() {
   done < <(grep "squid" "${P99_CSV_LOG}" | grep ";ELF" || true)
   [[ "${SQUID_VUL_CNT}" -eq 0 ]] && print_output "[-] No possible squid executable found"
 
-  local lSQUID_DAEMON_CONFIG_LOCS_ARR=("/ETC_PATHS" "/ETC_PATHS/squid" "/ETC_PATHS/squid3" "/usr/local/etc/squid" "/usr/local/squid/etc")
+  # /usr/local/etc and /usr/local/squid/etc are part of ETC_PATHS
+  local lSQUID_DAEMON_CONFIG_LOCS_ARR=("/ETC_PATHS" "/ETC_PATHS/squid" "/ETC_PATHS/squid3")
   mapfile -t lSQUID_PATHS_ARR < <(mod_path_array "${lSQUID_DAEMON_CONFIG_LOCS_ARR[@]}")
   if [[ "${lSQUID_PATHS_ARR[0]-}" == "C_N_F" ]]; then
     print_output "[!] Config not found"
@@ -202,6 +205,7 @@ check_squid() {
         ((SQUID_VUL_CNT += 1))
       fi
       if [[ ${lCHECK} -eq 1 ]]; then
+        lCONF_FOUND=1
         print_output "[*] Check external access control list type:"
         print_output "$(indent "$(grep -r "^external_acl_type" "${lSQUID_E}" || true)")"
         print_output "[*] Check access control list:"
@@ -209,5 +213,5 @@ check_squid() {
       fi
     done
   fi
-  if [[ ${lCHECK} -eq 0 ]]; then print_output "[-] No squid configuration found."; fi
+  if [[ ${lCONF_FOUND} -eq 0 ]]; then print_output "[-] No squid configuration found."; fi
 }

@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+     "https://gitlab.com/cryptsetup/cryptsetup/"
+   ],
    "grep_commands": [
       "cryptsetup\\ [0-9](\\.[0-9]+)+?$"
    ],

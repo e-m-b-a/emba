@@ -6,6 +6,9 @@
   "licenses": [
     "MIT"
   ],
+  "links": [
+    "https://www.lua.org/"
+  ],
   "grep_commands": [
     "^Lua\\ [0-9](\\.[0-9]+)+?\\ \\ Copyright\\ .*",
     "LuaVersion:\\ Lua\\ [0-9](\\.[0-9]+)+?\\ \\ Copyright\\ .*",

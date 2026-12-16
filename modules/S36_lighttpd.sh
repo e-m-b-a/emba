@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 #
 # Description:  This module tests identified lighttpd configuration files for interesting areas.
 #               It is based on details from the following sources:
@@ -245,13 +246,13 @@ lighttpd_config_analysis() {
   fi
 
   print_output "[*] Testing web server root directory location"
-  if grep -E "server_root\|server\.document-root" "${lLIGHTTPD_CONFIG}" | grep -q -E -v "^([[:space:]])?#"; then
+  if grep -E "server_root|server\.document-root" "${lLIGHTTPD_CONFIG}" | grep -q -E -v "^([[:space:]])?#"; then
     print_output "[*] ${ORANGE}Configuration note:${NC} Web server using the following root directory"
-    print_output "$(indent "$(orange "$(grep -E "server_root\|server\.document-root" "${lLIGHTTPD_CONFIG}" | sort -u | grep -E -v "^([[:space:]])?#")")")"
+    print_output "$(indent "$(orange "$(grep -E "server_root|server\.document-root" "${lLIGHTTPD_CONFIG}" | sort -u | grep -E -v "^([[:space:]])?#")")")"
   fi
-  if grep -E "server_root\|server\.document-root.*\"\/\"" "${lLIGHTTPD_CONFIG}" | grep -q -E -v "^([[:space:]])?#"; then
+  if grep -E "(server_root|server\.document-root).*\"/\"" "${lLIGHTTPD_CONFIG}" | grep -q -E -v "^([[:space:]])?#"; then
     print_output "[*] ${ORANGE}Possible configuration issue detected:${NC} Web server exposes filesystem"
-    print_output "$(indent "$(orange "$(grep -E "server_root\|server\.document-root" "${lLIGHTTPD_CONFIG}" | sort -u | grep -E -v "^([[:space:]])?#")")")"
+    print_output "$(indent "$(orange "$(grep -E "server_root|server\.document-root" "${lLIGHTTPD_CONFIG}" | sort -u | grep -E -v "^([[:space:]])?#")")")"
   fi
 
   print_output "[*] Testing for additional web server binaries"

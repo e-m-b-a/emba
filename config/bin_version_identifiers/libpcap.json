@@ -6,6 +6,9 @@
    "licenses": [
       "BSD-3-Clause"
    ],
+   "links": [
+      "https://www.tcpdump.org/"
+   ],
    "grep_commands": [
       "^libpcap\\ version\\ [0-9](\\.[0-9]+)+$",
       "^libpcap\\ version\\ [0-9](\\.[0-9]+)+\\ \\(with.*\\)?$"

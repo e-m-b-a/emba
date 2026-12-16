@@ -7,6 +7,9 @@
   "licenses": [
     "unknown"
   ],
+  "links": [
+    "https://ppp.samba.org/"
+  ],
   "grep_commands": [
     "'\"pppd\\ %s\\ started\\ by\\ %s,\\ uid\\ %d\"AND\"^[1-3](\\.[0-9]+)+([a-c][0-9])?$\"'",
     "pppd\\ version\\ [1-3](\\.[0-9]+)+([a-c][0-9])?$",

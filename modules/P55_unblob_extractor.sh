@@ -125,7 +125,9 @@ P55_unblob_extractor() {
 
     lOUTPUT_DIR_BINWALK="${lOUTPUT_DIR_UNBLOB//unblob/binwalk_recover}"
     local lBINWALK_LOG_FILE="${LOG_PATH_MODULE}/binwalk-${lEXTRACTION_FILE_NAME}.log"
-    binwalker_matryoshka "${lFW_PATH_UNBLOB}" "${lOUTPUT_DIR_BINWALK}" "${lBINWALK_LOG_FILE}"
+    # the unblob recovery runs for non standard filesystems where the carve
+    # mode recovers as much data as possible for further analysis
+    binwalker_matryoshka "${lFW_PATH_UNBLOB}" "${lOUTPUT_DIR_BINWALK}" "${lBINWALK_LOG_FILE}" "carve"
 
     if [[ -f "${lBINWALK_LOG_FILE}" ]]; then
       print_output "[+] Binwalk extraction output for ${lEXTRACTION_FILE_NAME}" "" "${lBINWALK_LOG_FILE}"

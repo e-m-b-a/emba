@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description:  Scrapes firmware for certification files and their end date.
 
@@ -54,6 +55,11 @@ S60_cert_file_check() {
         if command -v openssl >/dev/null; then
           lCERT_NAME=$(basename "${lCERT_ENTRY}")
           lCERT_LOG="${LOG_PATH_MODULE}/cert_details_${lCERT_NAME}.txt"
+          # the certificate details are parsed from this log - certificate files with the same
+          # name in other directories need their own log
+          if [[ -f "${lCERT_LOG}" ]]; then
+            lCERT_LOG="${LOG_PATH_MODULE}/cert_details_${lCERT_NAME}_${lCERT_FILES_CNT}.txt"
+          fi
           write_log "[*] Cert file: ${lCERT_ENTRY}\n" "${lCERT_LOG}"
           timeout --preserve-status --signal SIGINT 10 openssl storeutl -noout -text -certs "${lCERT_ENTRY}" 2>/dev/null >>"${lCERT_LOG}" || true
           lNESTED_CERT_CNT=$(tail -n 1 <"${lCERT_LOG}" | grep -o '[0-9]\+' || true)

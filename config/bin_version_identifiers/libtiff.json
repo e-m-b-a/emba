@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://libtiff.gitlab.io/libtiff/"
+   ],
    "grep_commands": [
       "^LIBTIFF,\\ Version\\ [0-9](\\.[0-9]+)+?$"
    ],

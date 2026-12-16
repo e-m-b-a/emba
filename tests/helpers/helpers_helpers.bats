@@ -69,3 +69,27 @@ teardown() {
   run max_pids_protection 5 lTEST_ARR
   [ "${status}" -eq 0 ]
 }
+
+@test "check_emba_ended handles missing log directory without stderr error" {
+  LOG_DIR="${BATS_TEST_TMPDIR}/does_not_exist"
+  MAIN_LOG_FILE="emba.log"
+  run check_emba_ended
+  [ "${status}" -eq 0 ]
+  [ -z "${output}" ]
+}
+
+@test "check_emba_ended returns 1 silently when main log does not exist yet" {
+  MAIN_LOG_FILE="missing_emba.log"
+  run check_emba_ended
+  [ "${status}" -eq 1 ]
+  [ -z "${output}" ]
+}
+
+@test "parse_markdown_to_emba_txt preserves hashes in headings and final line without newline" {
+  local lMD="${LOG_DIR}/report.md"
+  local lTXT="${LOG_DIR}/report.txt"
+  printf '# Main\n## Issue #42\nfinal line without newline' >"${lMD}"
+  parse_markdown_to_emba_txt "${lMD}" "${lTXT}" 1
+  grep -q "Issue #42" "${lTXT}"
+  grep -q "final line without newline" "${lTXT}"
+}

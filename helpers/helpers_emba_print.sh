@@ -399,14 +399,16 @@ write_json_module_log() {
   fi
 
   local lJSON_LOG="${JSON_DIR}/${LOG_FILE_NAME/\.txt/\.tmp}"
-  local lCOMP_FILE_ID=0
+  local lCOMP_FILE=""
+  local lSEPARATOR=""
 
   echo -n "[" >"${lJSON_LOG}"
-  for lCOMP_FILE_ID in "${!lJSON_TMP_FILES_ARR[@]}"; do
-    local lCOMP_FILE="${lJSON_TMP_FILES_ARR["${lCOMP_FILE_ID}"]}"
+  for lCOMP_FILE in "${lJSON_TMP_FILES_ARR[@]}"; do
     if [[ -s "${lCOMP_FILE}" ]]; then
       if (json_pp <"${lCOMP_FILE}" &>/dev/null); then
+        printf '%s' "${lSEPARATOR}" >>"${lJSON_LOG}"
         cat "${lCOMP_FILE}" >>"${lJSON_LOG}"
+        lSEPARATOR=","
       else
         print_error "[-] WARNING: JSON entry ${lCOMP_FILE} failed to validate with json_pp"
         cat "${lCOMP_FILE}" >>"${LOG_DIR}/emba_error.log"
@@ -415,9 +417,6 @@ write_json_module_log() {
     else
       print_error "[-] WARNING: JSON entry ${lCOMP_FILE} failed to decode"
       continue
-    fi
-    if [[ $((lCOMP_FILE_ID + 1)) -lt "${#lJSON_TMP_FILES_ARR[@]}" ]]; then
-      echo -n "," >>"${lJSON_LOG}"
     fi
   done
   echo -n "]" >>"${lJSON_LOG}"
@@ -1042,4 +1041,42 @@ show_runtime() {
 print_date() {
   local LANG=""
   LANG=en date
+}
+
+sanitize_kernel_config() {
+  local lINPUT_CONFIG="${1:-}"
+  local lOUTPUT_CONFIG="${2:-}"
+
+  if ! [[ -f "${lINPUT_CONFIG}" ]]; then
+    print_output "[-] Invalid config file for sanitization: ${lINPUT_CONFIG}" "no_log"
+    return 1
+  fi
+
+  # Remove lines containing dangerous shell constructs
+  # Pattern matches: $(...), ${...}, `...`
+  # shellcheck disable=SC2016
+  grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
+  local lGREP_EXIT=$?
+  [[ ${lGREP_EXIT} -eq 0 || ${lGREP_EXIT} -eq 1 ]] || return 1
+
+  local lORIGINAL_LINES=""
+  local lSANITIZED_LINES=""
+  lORIGINAL_LINES="$(wc -l <"${lINPUT_CONFIG}")"
+  lSANITIZED_LINES="$(wc -l <"${lOUTPUT_CONFIG}")"
+
+  if [[ "${lORIGINAL_LINES}" -ne "${lSANITIZED_LINES}" ]]; then
+    local lREMOVED=""
+    lREMOVED="$((lORIGINAL_LINES - lSANITIZED_LINES))"
+    print_output "[!] Removed ${lREMOVED} lines with potential shell injection from kernel config" "no_log"
+  fi
+}
+
+sanitize_shell_input() {
+  local lINPUT="${1:-}"
+  local lADDITIONAL_WHITE_LIST_CHARACTERS="${2:-}"
+
+  # Remove all dangerous shell metacharacters and non-printable characters
+  # Allow: alphanumeric, underscore, hyphen, dot, colon, slash only
+  # Use tr to filter entire input stream including newlines
+  printf '%s' "${lINPUT}" | tr -cd "a-zA-Z0-9_./:${lADDITIONAL_WHITE_LIST_CHARACTERS}-"
 }

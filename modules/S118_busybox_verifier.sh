@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description:  After modules s115/s116 was able to identify BusyBox with the version identifier
 #               and the included applets this module checks the possible vulnerabilities
@@ -260,7 +261,7 @@ busybox_vuln_testing_threader() {
 
   for lBB_APPLET in "${BB_VERIFIED_APPLETS[@]}"; do
     # remove false positives for applet "which"
-    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *"\,\ ${lBB_APPLET}\ "* ]]; then
+    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *", ${lBB_APPLET} "* ]]; then
       continue
     fi
     # print_output "[*] Testing applet ${lBB_APPLET} against Summary: ${lSUMMARY}"
@@ -288,7 +289,7 @@ get_busybox_applets_stat() {
   # quite often we only have the firmware path without the filesytem area: /bin/busybox
   # This results in another search for our binary
   # shellcheck disable=SC2016
-  mapfile -t lBB_BINS_ARR < <(find "${LOG_DIR}"/firmware -wholename "*${lBB_BIN_}*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF" | cut -d: -f1' _ | sort -u || true)
+  mapfile -t lBB_BINS_ARR < <(find "${LOG_DIR}"/firmware -wholename "*${lBB_BIN_}*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF" | cut -d: -f1' _ | sort -u || true)
   for lBB_BIN_ in "${lBB_BINS_ARR[@]}"; do
     print_output "[*] Extract applet data for BusyBox version ${ORANGE}${lBB_VERSION_}${NC} from binary ${ORANGE}${lBB_BIN_}${NC}"
     mapfile -t lBB_DETECTED_APPLETS_ARR < <(grep -oUaP "\x00\x5b(\x5b)?\x00.*\x00\x00" "${lBB_BIN_}" | strings | sort -u || true)

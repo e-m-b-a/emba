@@ -7,6 +7,9 @@
   "licenses": [
     "GPL-2.0-only"
   ],
+  "links": [
+    "https://www.netfilter.org/projects/iptables/"
+  ],
   "grep_commands": [
     "'\"^can't\\ initialize\\ iptables\\ table\\ .\\%s':\\ \\%s$\"AND\"^[1-9](\\.[0-9]+)+$\"'",
     "iptables\\ v[1-9](\\.[0-9]+)+([a-z])?",

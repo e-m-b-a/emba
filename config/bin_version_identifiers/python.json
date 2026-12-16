@@ -6,6 +6,9 @@
   "licenses": [
     "Python-2.0.1"
   ],
+  "links": [
+    "https://www.python.org/"
+  ],
   "grep_commands": [
     "^Python\\ [0-9](\\.[0-9]+)+?$",
     "^Python\\ [0-9]\\.[0-9]+\\.[0-9]+\\ "

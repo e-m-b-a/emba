@@ -13,7 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
-# Contributor(s): Mihai Macarie
+# Contributor(s): Mihai Macarie, Manoj7ar
 
 # Description:  Functions for handling paths and other file/directories based operations
 #               Access:
@@ -324,17 +324,21 @@ mod_path() {
     done
   done
 
-  echo "${lRET_PATHS_ARR[@]}"
+  # one path per line - the modules read the output via mapfile
+  if ((${#lRET_PATHS_ARR[@]} > 0)); then
+    printf '%s\n' "${lRET_PATHS_ARR[@]}"
+  fi
 }
 
 mod_path_array() {
-  local lRET_PATHS_ARR=()
+  local lM_PATHS_ARR=()
   local lM_PATH=""
 
-  for lM_PATH in ${1}; do
-    lRET_PATHS_ARR=("${lRET_PATHS_ARR[@]}" "$(mod_path "${lM_PATH}")")
+  # the paths come as multiple arguments or as one argument with one path per line (config_list)
+  mapfile -t lM_PATHS_ARR < <(printf '%s\n' "$@")
+  for lM_PATH in "${lM_PATHS_ARR[@]}"; do
+    mod_path "${lM_PATH}"
   done
-  echo "${lRET_PATHS_ARR[@]}"
 }
 
 create_log_dir() {
@@ -386,7 +390,7 @@ create_log_dir() {
 
 config_list() {
   if [[ -f "${1:-}" ]]; then
-    if [[ "$(wc -l "${1:-}" | cut -d\  -f1 2>/dev/null)" -gt 0 ]]; then
+    if [[ -s "${1:-}" ]]; then
       local lSTRING_ARR=()
       readarray -t lSTRING_ARR <"${1:-}"
       local lLIST=""

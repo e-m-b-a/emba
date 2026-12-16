@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description: Multiple useful helpers
 
@@ -51,18 +52,18 @@ parse_markdown_to_emba_txt() {
   local lEMBA_TXT_LOG="${2:-}"
   # how many # signs are used for the first headline
   local lHEADLINE_STARTER="${3:-1}"
-  [[ -z "${lEMBA_TXT_LOG}" ]] && lEMBA_TXT_LOG="${lMD_LOG//\.md/\.txt}"
+  [[ -z "${lEMBA_TXT_LOG}" ]] && lEMBA_TXT_LOG="${lMD_LOG%.md}.txt"
   [[ ! -f "${lEMBA_TXT_LOG}" ]] && touch "${lEMBA_TXT_LOG}"
 
   local lMD_LINE=""
   local lSTORED_IFS="${IFS}"
 
   IFS='' # nosemgrep
-  while read -r lMD_LINE; do
+  while read -r lMD_LINE || [[ -n "${lMD_LINE}" ]]; do
     if [[ "${lMD_LINE}" =~ ^#{$((lHEADLINE_STARTER + 1))}.* ]]; then
       # other headlines -> sub-module-titles
-      # remove the # signs
-      lMD_LINE="${lMD_LINE//#/}"
+      # remove leading # signs
+      lMD_LINE="${lMD_LINE#"${lMD_LINE%%[!#]*}"}"
       lMD_LINE="${lMD_LINE#\ }"
       sub_module_title "${lMD_LINE}" "${lEMBA_TXT_LOG}"
     elif [[ "${lMD_LINE}" =~ ^#{${lHEADLINE_STARTER}}\ .* ]]; then
@@ -139,12 +140,12 @@ max_pids_protection() {
 }
 
 check_emba_ended() {
-  if grep -q "Test ended" "${LOG_DIR}/${MAIN_LOG_FILE}"; then
-    # EMBA is already finished
-    return 0
-  fi
   if ! [[ -d "${LOG_DIR}" ]]; then
     # this usually happens if we automate analysis and remove the logging directory while this module was not finished at all
+    return 0
+  fi
+  if [[ -f "${LOG_DIR}/${MAIN_LOG_FILE}" ]] && grep -q "Test ended" "${LOG_DIR}/${MAIN_LOG_FILE}"; then
+    # EMBA is already finished
     return 0
   fi
   return 1

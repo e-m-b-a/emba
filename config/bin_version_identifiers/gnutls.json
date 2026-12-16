@@ -6,6 +6,9 @@
   "licenses": [
     "LGPL-2.1-or-later"
   ],
+  "links": [
+    "https://www.gnutls.org/"
+  ],
   "grep_commands": [
     "Enabled\\ GnuTLS\\ [0-9](\\.[0-9]+)+?\\ logging\\.\\.\\.",
     "Project-Id-Version:\\ gnutls\\ [0-9](\\.[0-9]+)+?$"

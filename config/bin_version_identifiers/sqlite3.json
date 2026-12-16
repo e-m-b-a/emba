@@ -7,6 +7,9 @@
   "licenses": [
     "public-domain"
   ],
+  "links": [
+    "https://www.sqlite.org/"
+  ],
   "grep_commands": [
     "'\"^sqlite3_version$\"AND\"^sqlite3_bind_parameter_index$\"AND\"^3(\\.[0-9]+)+$\"'",
     "SQLite\\ version\\ 3(\\.[0-9]+)+"
