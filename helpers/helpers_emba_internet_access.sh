@@ -115,7 +115,8 @@ kernel_downloader() {
     fi
 
     local lK_FILE="linux-${lK_VERSION}.tar.gz"
-    local lDOWNLOAD_URL="https://mirrors.edge.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
+    # local lDOWNLOAD_URL="https://mirrors.edge.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
+    local lDOWNLOAD_URL="https://cdn.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
 
     # we check if the sources archive is already available and is a valid tgz file:
     if ! [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]] || ! gunzip -t "${lKERNEL_ARCH_PATH}/${lK_FILE}" >/dev/null 2>&1; then
