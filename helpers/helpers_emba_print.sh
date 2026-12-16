@@ -1042,3 +1042,11 @@ print_date() {
   local LANG=""
   LANG=en date
 }
+
+sanitize_shell_input() {
+  local lINPUT="${1:-}"
+  # Remove all dangerous shell metacharacters and non-printable characters
+  # Allow: alphanumeric, underscore, hyphen, dot, colon, slash only
+  # Use tr to filter entire input stream including newlines
+  printf '%s' "${lINPUT}" | tr -cd 'a-zA-Z0-9_./:-'
+}
