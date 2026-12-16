@@ -40,7 +40,7 @@ S100_command_inj_check() {
       if [[ -d "${lDIR}" ]]; then
         print_output "$(indent "$(print_path "${lDIR}")")"
         # shellcheck disable=SC2016
-        mapfile -t lFILE_ARRX < <(find "${lDIR}" -xdev -type f -print0 | xargs -r -0 -P 16 -n 1 sh -c 'md5sum "$1" 2>/dev/null || true' _ | sort -u -k1,1 | cut -d\  -f3 || true)
+        mapfile -t lFILE_ARRX < <(find "${lDIR}" -xdev -type f -print0 | xargs -r -0 -P 16 -n 1 sh -c 'md5sum -- "$1" 2>/dev/null || true' _ | sort -u -k1,1 | cut -d\  -f3 || true)
 
         for lFILE_S in "${lFILE_ARRX[@]}"; do
           if file "${lFILE_S}" | grep -q -E "script.*executable"; then

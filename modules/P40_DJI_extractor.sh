@@ -241,7 +241,6 @@ dji_imah_firmware_extractor() {
           local lUB_EXTRACTED_FILES_ARR=()
           unblobber "${lFILE_EXT_KEY}" "${lOUTPUT_DIR}" 0
 
-          # mapfile -t lUB_EXTRACTED_FILES_ARR < <(find "${lOUTPUT_DIR_UNBLOB}" -type f -print0|xargs -r -0 -P 16 -I % sh -c 'file "%"')
           remove_uprintable_paths "${lOUTPUT_DIR}" || return 1
           mapfile -t lUB_EXTRACTED_FILES_ARR < <(find "${lOUTPUT_DIR}" -type f ! -name "*.raw")
 

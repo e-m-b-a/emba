@@ -59,7 +59,7 @@ check_lzma_backdoor() {
   local lCHECK=0
 
   # shellcheck disable=SC2016
-  mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF"' _ || true)
+  mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lSSH_FILE in "${lSSH_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lSSH_FILE/:*/}${NC}:" "no_log"
 
@@ -83,7 +83,7 @@ check_lzma_backdoor() {
 
   # letz find the library directly in the system:
   # shellcheck disable=SC2016
-  mapfile -t lLZMA_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*liblzma.so.5*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF"' _ || true)
+  mapfile -t lLZMA_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*liblzma.so.5*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lLZMA_FILE in "${lLZMA_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lLZMA_FILE/:*/}${NC}:" "no_log"
     if [[ "${lLZMA_FILE/:*/}" == *"5.6.0"* ]] || [[ "${lLZMA_FILE/:*/}" == *"5.6.1"* ]]; then
@@ -98,7 +98,7 @@ check_lzma_backdoor() {
 
   # check for the xz binary in the vulnerable version
   # shellcheck disable=SC2016
-  mapfile -t lXZ_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "xz" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file "$1" | grep "ELF"' _ || true)
+  mapfile -t lXZ_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "xz" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lXZ_FILE in "${lXZ_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lXZ_FILE/:*/}${NC}:" "no_log"
     lXZ_V_OUT=$(strings "${lXZ_FILE/:*/}" | grep "5\.6\.[01]" || true)
