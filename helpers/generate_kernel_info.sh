@@ -45,7 +45,8 @@ mapfile -t KERNEL_SUB_DIR_ARR < <(grep "a href=\"v[0-9]\." "${KERNEL_RELEASES_FI
 for KERNEL_SUB_DIR in "${KERNEL_SUB_DIR_ARR[@]}"; do
   KERNEL_SUB_DIR=${KERNEL_SUB_DIR/<a href=\"/}
   KERNEL_SUB_DIR=${KERNEL_SUB_DIR/\">v*/}
-  [[ ! "${KERNEL_SUB_DIR}" =~ ^v[0-9]+(\.[0-9]+)*/$ ]] && continue
+  # sub dirs are v1.0/ ... v2.6/, v3.0/ and since 3.x v3.x/, v4.x/, v5.x/, v6.x/, ...
+  [[ ! "${KERNEL_SUB_DIR}" =~ ^v[0-9]+\.([0-9]+|x)/$ ]] && continue
   print_output "[*] Testing kernel sub dir: ${ORANGE}${KERNEL_SUB_DIR}${NC}" "no_log"
   curl -s --url "${KERNEL_RELEASES_URL}""${KERNEL_SUB_DIR}" >>"${KERNEL_RELEASES_FILE}"
 done

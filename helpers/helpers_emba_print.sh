@@ -399,14 +399,16 @@ write_json_module_log() {
   fi
 
   local lJSON_LOG="${JSON_DIR}/${LOG_FILE_NAME/\.txt/\.tmp}"
-  local lCOMP_FILE_ID=0
+  local lCOMP_FILE=""
+  local lSEPARATOR=""
 
   echo -n "[" >"${lJSON_LOG}"
-  for lCOMP_FILE_ID in "${!lJSON_TMP_FILES_ARR[@]}"; do
-    local lCOMP_FILE="${lJSON_TMP_FILES_ARR["${lCOMP_FILE_ID}"]}"
+  for lCOMP_FILE in "${lJSON_TMP_FILES_ARR[@]}"; do
     if [[ -s "${lCOMP_FILE}" ]]; then
       if (json_pp <"${lCOMP_FILE}" &>/dev/null); then
+        printf '%s' "${lSEPARATOR}" >>"${lJSON_LOG}"
         cat "${lCOMP_FILE}" >>"${lJSON_LOG}"
+        lSEPARATOR=","
       else
         print_error "[-] WARNING: JSON entry ${lCOMP_FILE} failed to validate with json_pp"
         cat "${lCOMP_FILE}" >>"${LOG_DIR}/emba_error.log"
@@ -415,9 +417,6 @@ write_json_module_log() {
     else
       print_error "[-] WARNING: JSON entry ${lCOMP_FILE} failed to decode"
       continue
-    fi
-    if [[ $((lCOMP_FILE_ID + 1)) -lt "${#lJSON_TMP_FILES_ARR[@]}" ]]; then
-      echo -n "," >>"${lJSON_LOG}"
     fi
   done
   echo -n "]" >>"${lJSON_LOG}"
@@ -1070,4 +1069,12 @@ sanitize_kernel_config() {
     lREMOVED="$((lORIGINAL_LINES - lSANITIZED_LINES))"
     print_output "[!] Removed ${lREMOVED} lines with potential shell injection from kernel config" "no_log"
   fi
+}
+
+sanitize_shell_input() {
+  local lINPUT="${1:-}"
+  # Remove all dangerous shell metacharacters and non-printable characters
+  # Allow: alphanumeric, underscore, hyphen, dot, colon, slash only
+  # Use tr to filter entire input stream including newlines
+  printf '%s' "${lINPUT}" | tr -cd 'a-zA-Z0-9_./:-'
 }

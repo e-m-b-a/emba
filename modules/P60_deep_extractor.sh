@@ -257,7 +257,9 @@ deeper_extractor_threader() {
     # EMBA usually uses unblob as default for the deep extractor
     if [[ "${DEEP_EXTRACTOR}" == "binwalk" ]]; then
       local lBINWALK_LOG_FILE="${LOG_PATH_MODULE}/binwalk-${lEXTRACTION_FILE_NAME}.log"
-      binwalker_matryoshka "${lFILE_TMP}" "${lFILE_TMP}_binwalk_extracted" "${lBINWALK_LOG_FILE}"
+      # the deep extractor uses the carve mode to recover as much data as
+      # possible from non Linux filesystems
+      binwalker_matryoshka "${lFILE_TMP}" "${lFILE_TMP}_binwalk_extracted" "${lBINWALK_LOG_FILE}" "carve"
       if [[ -f "${lBINWALK_LOG_FILE}" ]]; then
         print_output "[+] Binwalk extraction output for ${lEXTRACTION_FILE_NAME}" "" "${lBINWALK_LOG_FILE}"
       fi

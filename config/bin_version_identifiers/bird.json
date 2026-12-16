@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://bird.network.cz/"
+   ],
    "grep_commands": [
       "^BIRD\\ version\\ [0-9](\\.[0-9]+)+?$"
    ],

@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description:  After modules s115/s116 was able to identify BusyBox with the version identifier
 #               and the included applets this module checks the possible vulnerabilities
@@ -260,7 +261,7 @@ busybox_vuln_testing_threader() {
 
   for lBB_APPLET in "${BB_VERIFIED_APPLETS[@]}"; do
     # remove false positives for applet "which"
-    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *"\,\ ${lBB_APPLET}\ "* ]]; then
+    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *", ${lBB_APPLET} "* ]]; then
       continue
     fi
     # print_output "[*] Testing applet ${lBB_APPLET} against Summary: ${lSUMMARY}"

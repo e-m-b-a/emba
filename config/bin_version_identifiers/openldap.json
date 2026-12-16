@@ -6,6 +6,9 @@
    "licenses": [
       "OLDAP-2.8"
    ],
+   "links": [
+      "https://www.openldap.org/"
+   ],
    "grep_commands": [
       "OpenLDAP:\\ ldap[a-z]+\\ [0-9](\\.[0-9]+)+?\\ "
    ],

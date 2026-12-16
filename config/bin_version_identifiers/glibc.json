@@ -6,6 +6,9 @@
   "licenses": [
     "LGPL-2.1-or-later"
   ],
+  "links": [
+    "https://www.gnu.org/software/libc/"
+  ],
   "grep_commands": [
     "GNU\\ C\\ Library\\ \\(.*\\)\\ stable\\ release\\ version\\ [0-9](\\.[0-9]+)+?",
     "GNU\\ C\\ Library\\ \\(.*\\)\\ stable\\ release\\ version\\ [0-9](\\.[0-9]+)+?(\\.)?$",

@@ -6,6 +6,9 @@
   "licenses": [
     "PHP-3.01"
   ],
+  "links": [
+    "https://www.php.net/"
+  ],
   "grep_commands": [
     "^PHP\\ [0-9]\\.[0-9]+([0-9]+)+?$",
     "^X-Powered-By:\\ PHP\\/[0-9]\\.[0-9]+(\\.[0-9]+)+?$"

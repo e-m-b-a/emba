@@ -6,6 +6,9 @@
   "licenses": [
     "LGPL-2.1-or-later"
   ],
+  "links": [
+    "https://gnupg.org/software/libgcrypt/"
+  ],
   "grep_commands": [
     "[Ll]ibgcrypt\\ [0-9](\\.[0-9]+)+$",
     "[Ll]ibgcrypt\\ [0-9](\\.[0-9]+)+(-[a-z]+)?$",
