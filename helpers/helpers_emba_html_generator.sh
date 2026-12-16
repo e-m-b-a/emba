@@ -243,7 +243,7 @@ add_link_tags() {
         while [[ ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${P_START}${SPAN_END}${P_END}") || ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${BR}") ]]; do
           lLINE_NUMBER_INFO_PREV=$((lLINE_NUMBER_INFO_PREV - 1))
         done
-         lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lREF_LINK}")@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
+        lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lREF_LINK}")@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
         lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@.*@'"${lHTML_LINK}"'@')
       else
         lLINE_NUMBER_INFO_PREV="$(grep -a -n -E "\[REF\] ""${lREF_LINK}" "${lLINK_FILE}" | cut -d":" -f1 || true)"
