@@ -300,24 +300,35 @@ setup_chroot() {
 prepare_emulator() {
   local lR_PATH="${1:-}"
   local lEMULATOR="${2:-}"
+  local lHOST_EMULATOR=""
+  local lEMU_TARGET="${lR_PATH}/${lEMULATOR}"
 
-  if [[ ! -e "${lR_PATH}""/""${lEMULATOR}" ]]; then
+  lHOST_EMULATOR="$(command -v "${lEMULATOR}" || true)"
+  if [[ -z "${lHOST_EMULATOR}" || ! -x "${lHOST_EMULATOR}" ]]; then
+    print_ln "no_log"
+    print_output "[!] Is the qemu package installed?"
+    print_output "$(indent "We can't find it!")"
+    print_output "$(indent "$(red "Terminating Emulation module now.\\n")")"
+    exit 1
+  fi
+
+  # Never trust an emulator binary or symlink pre-existing inside the firmware rootfs (CWE-426).
+  if [[ -L "${lEMU_TARGET}" || ! -f "${lEMU_TARGET}" ]] || ! cmp -s -- "${lHOST_EMULATOR}" "${lEMU_TARGET}"; then
 
     sub_module_title "Preparation phase"
 
     print_output "[*] Preparing the environment for usermode emulation"
-    if ! command -v "${lEMULATOR}" >/dev/null; then
-      print_ln "no_log"
-      print_output "[!] Is the qemu package installed?"
-      print_output "$(indent "We can't find it!")"
-      print_output "$(indent "$(red "Terminating Emulation module now.\\n")")"
-      exit 1
-    else
-      cp "$(command -v "${lEMULATOR}")" "${lR_PATH}" || {
-        print_output "[-] Issues in copy emulator process for emulator ${lEMULATOR}"
+    if [[ -e "${lEMU_TARGET}" || -L "${lEMU_TARGET}" ]]; then
+      print_output "[-] Removing untrusted or mismatched emulator binary at ${ORANGE}${lEMU_TARGET}${NC}"
+      rm -rf -- "${lEMU_TARGET}" || {
+        print_output "[-] Issues removing untrusted emulator ${lEMU_TARGET}"
         return
       }
     fi
+    cp -- "${lHOST_EMULATOR}" "${lEMU_TARGET}" || {
+      print_output "[-] Issues in copy emulator process for emulator ${lEMULATOR}"
+      return
+    }
 
     if ! [[ -d "${lR_PATH}""/proc" ]]; then
       mkdir -- "${lR_PATH}""/proc" 2>/dev/null || true
