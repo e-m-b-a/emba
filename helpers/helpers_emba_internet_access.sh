@@ -66,13 +66,13 @@ kernel_downloader() {
     local lKERNEL_DETAILS_TMP_ARCH=""
     local lKERNEL_DETAILS_TMP_END=""
 
-    lKERNEL_DETAILS_TMP_FILE="${lKERNEL_DETAILS_TMP_ENTRY%%;*}"                     # field 1
+    lKERNEL_DETAILS_TMP_FILE="${lKERNEL_DETAILS_TMP_ENTRY%%;*}" # field 1
     lKERNEL_DETAILS_TMP_FILE=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_FILE}")
     lKERNEL_DETAILS_TMP_VERSION=$(cut -d ';' -f2 <<<"${lKERNEL_DETAILS_TMP_ENTRY}") # field 2
     lKERNEL_DETAILS_TMP_VERSION=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_VERSION}")
-    lKERNEL_DETAILS_TMP_ARCH=$(cut -d ';' -f7 <<<"${lKERNEL_DETAILS_TMP_ENTRY}")    # field 7
+    lKERNEL_DETAILS_TMP_ARCH=$(cut -d ';' -f7 <<<"${lKERNEL_DETAILS_TMP_ENTRY}") # field 7
     lKERNEL_DETAILS_TMP_ARCH=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_ARCH}")
-    lKERNEL_DETAILS_TMP_END=$(cut -d ';' -f8 <<<"${lKERNEL_DETAILS_TMP_ENTRY}")     # field 8
+    lKERNEL_DETAILS_TMP_END=$(cut -d ';' -f8 <<<"${lKERNEL_DETAILS_TMP_ENTRY}") # field 8
     lKERNEL_DETAILS_TMP_END=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_END}")
 
     if [[ -z "${lKERNEL_DETAILS_TMP_VERSION}" ]]; then
