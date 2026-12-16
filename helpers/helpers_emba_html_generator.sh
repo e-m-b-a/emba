@@ -79,12 +79,13 @@ add_color_tags() {
 
 escape_html_attribute() {
   local lINPUT="${1:-}"
-  lINPUT="${lINPUT//&/&amp;}"
-  lINPUT="${lINPUT//</&lt;}"
-  lINPUT="${lINPUT//>/&gt;}"
-  lINPUT="${lINPUT//\"/&quot;}"
-  lINPUT="${lINPUT//\'/&#039;}"
-  lINPUT="${lINPUT//\//&#x2F;}"
+  lINPUT="${lINPUT//&/\&amp;}"
+  lINPUT="${lINPUT//</\&lt;}"
+  lINPUT="${lINPUT//>/\&gt;}"
+  lINPUT="${lINPUT//\"/\&quot;}"
+  lINPUT="${lINPUT//\'/\&#039;}"
+  lINPUT="${lINPUT//\//\&#x2F;}"
+  lINPUT="${lINPUT//@/\&commat;}"
   printf '%s' "${lINPUT}"
 }
 
@@ -242,7 +243,7 @@ add_link_tags() {
         while [[ ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${P_START}${SPAN_END}${P_END}") || ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${BR}") ]]; do
           lLINE_NUMBER_INFO_PREV=$((lLINE_NUMBER_INFO_PREV - 1))
         done
-        lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lREF_LINK}")@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(escape_html_attribute "$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")")""${LINK_END}"
+         lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lREF_LINK}")@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
         lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@.*@'"${lHTML_LINK}"'@')
       else
         lLINE_NUMBER_INFO_PREV="$(grep -a -n -E "\[REF\] ""${lREF_LINK}" "${lLINK_FILE}" | cut -d":" -f1 || true)"
@@ -289,7 +290,8 @@ add_link_tags() {
       readarray -t lANC_ARR < <(grep -a -n -E '\[ANC\].*' "${lLINK_FILE}" | cut -d':' -f1)
       for lANC_NUMBER in "${lANC_ARR[@]}"; do
         lANC="$(sed "${lANC_NUMBER}""q;d" "${lLINK_FILE}" | cut -c12- | cut -d'<' -f1 || true)"
-        lANC_LINE="$(sed -e "s@ANCHOR@anchor_${lANC}@g" <<<"${ANCHOR}" || true)""${LINK_END}"
+        lANC_HTML="$(escape_html_attribute "${lANC}")"
+        lANC_LINE="$(sed -e "s@ANCHOR@anchor_$(escape_sed_replacement "${lANC_HTML}")@g" <<<"${ANCHOR}" || true)""${LINK_END}"
         lLINK_COMMAND_ARR+=("${lANC_NUMBER}"'s@$@'"${lANC_LINE}"'@')
       done
     fi
@@ -615,18 +617,19 @@ generate_info_file() {
       printf "%s%sOnline: %s%s\n" "${HR_MONO}" "${P_START}" "${lONLINE}" "${P_END}" >>"${lTMP_INFO_FILE}"
     done
 
-    local lEXPLOIT_FILES_ARR=()
-    local lE_PATH=""
-    local lE_HTML_LINK=""
-    readarray -t lEXPLOIT_FILES_ARR < <(grep -a "File: " "${lINFO_FILE}" | cut -d ":" -f 2 | sed 's@^\ @@' | sort -u || true)
-    for lE_PATH in "${lEXPLOIT_FILES_ARR[@]}"; do
-      if [[ -f "${lE_PATH}" ]]; then
-        if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
-        cp "${lE_PATH}" "${lRES_PATH}""/""$(basename "${lE_PATH}")" || true
-        lE_HTML_LINK="$(sed -e "s@LINK@./res/$(basename "${lE_PATH}")@g" <<<"${LOCAL_LINK}")""$(basename "${lE_PATH}")""${LINK_END}"
-        printf "%s%sFile: %s%s\n" "${HR_MONO}" "${P_START}" "${lE_HTML_LINK}" "${P_END}" >>"${lTMP_INFO_FILE}"
-      fi
-    done
+    # see https://github.com/e-m-b-a/emba/issues/2258
+    # local lEXPLOIT_FILES_ARR=()
+    # local lE_PATH=""
+    # local lE_HTML_LINK=""
+    # readarray -t lEXPLOIT_FILES_ARR < <(grep -a "File: " "${lINFO_FILE}" | cut -d ":" -f 2 | sed 's@^\ @@' | sort -u || true)
+    # for lE_PATH in "${lEXPLOIT_FILES_ARR[@]}"; do
+    #   if [[ -f "${lE_PATH}" ]]; then
+    #     if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
+    #     cp "${lE_PATH}" "${lRES_PATH}""/""$(basename "${lE_PATH}")" || true
+    #     lE_HTML_LINK="$(sed -e "s@LINK@./res/$(basename "${lE_PATH}")@g" <<<"${LOCAL_LINK}")""$(basename "${lE_PATH}")""${LINK_END}"
+    #     printf "%s%sFile: %s%s\n" "${HR_MONO}" "${P_START}" "${lE_HTML_LINK}" "${P_END}" >>"${lTMP_INFO_FILE}"
+    #   fi
+    # done
 
     # add content of temporary html into template
     sed -i "/content start/ r ${lTMP_INFO_FILE}" "${lINFO_PATH}""/""${lINFO_HTML_FILE}"
@@ -695,8 +698,8 @@ generate_report_file() {
       for lSUBMODUL_NAME in "${lSUBMODUL_NAMES_ARR[@]}"; do
         if [[ -n "${lSUBMODUL_NAME}" ]]; then
           lSUBMODUL_NAME="$(strip_color_tags "${lSUBMODUL_NAME}" | cut -d" " -f 2-)"
-          lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e "s@[^a-zA-Z0-9]@@g" | tr "[:upper:]" "[:lower:]")"
-          lLINE="$(sed -e "s@ANCHOR@${lA_SUBMODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lSUBMODUL_NAME}")""${LINK_END}"
+          lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e 's/@/__AT_SIGN__/' | sed -e "s@[^a-zA-Z0-9_]@@g" | sed -e 's/__AT_SIGN__/\&commat;/g' | tr "[:upper:]" "[:lower:]")"
+          lLINE="$(sed -e "s@ANCHOR@$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lSUBMODUL_NAME}")""${LINK_END}"
           sed -i -E "s@$(escape_sed_pattern "${lSUBMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
           # Add anchor to file
           lSUB_NAV_LINK="$(sed -e "s@LINK@#${lA_SUBMODUL_NAME}@g" <<<"${SUBMODUL_LINK}")"
