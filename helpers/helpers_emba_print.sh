@@ -1073,8 +1073,10 @@ sanitize_kernel_config() {
 
 sanitize_shell_input() {
   local lINPUT="${1:-}"
+  local lADDITIONAL_WHITE_LIST_CHARACTERS="${2:-}"
+
   # Remove all dangerous shell metacharacters and non-printable characters
   # Allow: alphanumeric, underscore, hyphen, dot, colon, slash only
   # Use tr to filter entire input stream including newlines
-  printf '%s' "${lINPUT}" | tr -cd 'a-zA-Z0-9_./:-'
+  printf '%s' "${lINPUT}" | tr -cd "a-zA-Z0-9_./:${lADDITIONAL_WHITE_LIST_CHARACTERS}-"
 }

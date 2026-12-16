@@ -367,6 +367,7 @@ vuln_checker_threader() {
 
   # print_output "[*] VULN data: ${lVULN}" "no_log"
   lCVE=$(cut -d ',' -f4 <<<"${lVULN}") # field 4
+  lCVE="$(sanitize_shell_input "${lCVE}")"
   if ! [[ "${lCVE}" == "CVE-"* ]]; then
     print_output "[-] No CVE identifier extracted for ${lVULN} ..."
     return
@@ -376,8 +377,10 @@ vuln_checker_threader() {
   write_log "${lOUTx}" "${LOG_PATH_MODULE}/kernel_verification_${lK_VERSION}_detailed.log"
 
   lCVSS3="$(cut -d ',' -f6 <<<"${lVULN}")" # field 6
+  lCVSS3="$(sanitize_shell_input "${lCVSS3}")"
   # lSUMMARY="$(echo "${lVULN}" | cut -d: -f6-)"
   lSUMMARY=$(jq -r '.descriptions[]? | select(.lang=="en") | .value' "${NVD_DIR}/${lCVE%-*}/${lCVE:0:11}"*"xx/${lCVE}.json" 2>/dev/null || true)
+  lSUMMARY="$(sanitize_shell_input "${lSUMMARY}" " ")"
 
   # print_output "$(indent "CVSSv3: ${ORANGE}${lCVSS3}${NC} / Summary: ${ORANGE}${lSUMMARY}${NC}")"
 
@@ -510,6 +513,7 @@ symbol_verifier() {
   local lCHUNK_FILE=""
 
   for lCHUNK_FILE in "${LOG_PATH_MODULE}"/symbols_uniq.split.*; do
+    lCHUNK_FILE="$(sanitize_shell_input "${lCHUNK_FILE}")"
     # echo "testing chunk file $lCHUNK_FILE"
     if grep -q -f "${lCHUNK_FILE}" "${lKERNEL_DIR}/${lK_PATH}"; then
       # echo "verified chunk file $lCHUNK_FILE"
@@ -528,6 +532,7 @@ symbol_verifier() {
   [[ "${lVULN_FOUND}" -eq 1 ]] && return
 
   for lCHUNK_FILE in "${LOG_PATH_MODULE}"/symbols_uniq.split_gpl.*; do
+    lCHUNK_FILE="$(sanitize_shell_input "${lCHUNK_FILE}")"
     # echo "testing chunk file $lCHUNK_FILE"
     if grep -q -f "${lCHUNK_FILE}" "${lKERNEL_DIR}/${lK_PATH}"; then
       # print_output "[*] verified chunk file $lCHUNK_FILE (GPL)"
@@ -640,8 +645,10 @@ report_kvulns_csv() {
   local lCVE_SYMBOL_FOUND=0
   local lCVE_COMPILE_FOUND=0
 
-  lCVE=$(cut -d ',' -f4 <<<"${lVULN}")    # field 4
+  lCVE=$(cut -d ',' -f4 <<<"${lVULN}") # field 4
+  lCVE="$(sanitize_shell_input "${lCVE}")"
   lCVSS="$(cut -d ',' -f6 <<<"${lVULN}")" # field 6
+  lCVSS="$(sanitize_shell_input "${lCVSS}")"
   lCVE_SYMBOL_FOUND=$(find "${LOG_PATH_MODULE}" -maxdepth 1 -name "${lCVE}_symbol_verified.txt" | wc -l)
   lCVE_COMPILE_FOUND=$(find "${LOG_PATH_MODULE}" -maxdepth 1 -name "${lCVE}_compiled_verified.txt" | wc -l)
   write_log "${lK_VERSION};${ORIG_K_ARCH};${lCVE};NA;${lCVSS};${lCVE_SYMBOL_FOUND:-0};${lCVE_COMPILE_FOUND:-0}" "${LOG_PATH_MODULE}"/cve_results_kernel_"${lK_VERSION}".csv
@@ -759,9 +766,12 @@ final_log_kernel_vulns() {
     print_ln
     print_output "[+] Verified CRITICAL CVEs: ${ORANGE}${#lCVE_VERIFIED_ONE_CRITICAL_ARR[@]}${GREEN} (one mechanism succeeded)"
     for lCVE_VERIFIED_ONE_CRITICAL in "${lCVE_VERIFIED_ONE_CRITICAL_ARR[@]}"; do
-      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_ONE_CRITICAL}")   # field 3
+      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_ONE_CRITICAL}") # field 3
+      lCVE_CRITICAL="$(sanitize_shell_input "${lCVE_CRITICAL}")"
       lCVSS2_CRITICAL=$(cut -d ';' -f4 <<<"${lCVE_VERIFIED_ONE_CRITICAL}") # field 4
+      lCVSS2_CRITICAL="$(sanitize_shell_input "${lCVSS2_CRITICAL}")"
       lCVSS3_CRITICAL=$(cut -d ';' -f5 <<<"${lCVE_VERIFIED_ONE_CRITICAL}") # field 5
+      lCVSS3_CRITICAL="$(sanitize_shell_input "${lCVSS3_CRITICAL}")"
       # disabled because it is too slow
       # identify_exploits "${lCVE_CRITICAL}"
       if [[ "${EXPLOIT_DETECTED:-"no"}" == "yes" ]] || [[ "${POC_DETECTED:-"no"}" == "yes" ]]; then
@@ -776,9 +786,12 @@ final_log_kernel_vulns() {
     print_ln
     print_output "[+] Verified CRITICAL CVEs: ${ORANGE}${#lCVE_VERIFIED_OVERLAP_CRITICAL_ARR[@]}${GREEN} (both mechanisms overlap)"
     for lCVE_VERIFIED_OVERLAP_CRITICAL in "${lCVE_VERIFIED_OVERLAP_CRITICAL_ARR[@]}"; do
-      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}")   # field 3
+      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}") # field 3
+      lCVE_CRITICAL="$(sanitize_shell_input "${lCVE_CRITICAL}")"
       lCVSS2_CRITICAL=$(cut -d ';' -f4 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}") # field 4
+      lCVSS2_CRITICAL="$(sanitize_shell_input "${lCVSS2_CRITICAL}")"
       lCVSS3_CRITICAL=$(cut -d ';' -f5 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}") # field 5
+      lCVSS3_CRITICAL="$(sanitize_shell_input "${lCVSS3_CRITICAL}")"
       # disabled because it is too slow
       # identify_exploits "${lCVE_CRITICAL}"
       if [[ "${EXPLOIT_DETECTED:-"no"}" == "yes" ]] || [[ "${POC_DETECTED:-"no"}" == "yes" ]]; then
