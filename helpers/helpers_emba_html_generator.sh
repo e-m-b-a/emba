@@ -20,6 +20,7 @@
 : "${DEBUG:=0}"
 export DEBUG
 
+
 export INDEX_FILE="index.html"
 export MAIN_LOG="./emba.log"
 export ERROR_LOG="./emba_error.log"
@@ -669,7 +670,7 @@ generate_report_file() {
 
     print_debug "Copy original txt ${lREPORT_FILE} to html ${lTMP_FILE}" "no_log"
     cp "${lREPORT_FILE}" "${lTMP_FILE}" || true
-    sed -i -e 's@&@\&amp;@g ; s/@/\&commat;/g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_FILE}"
+    sed -i -e 's@&@\&amp;@g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_FILE}"
     # remove Statistics entries
     sed -i '\@\[\*\]\ Statistics@d' "${lTMP_FILE}"
 
@@ -686,7 +687,7 @@ generate_report_file() {
         add_link_to_index "${lHTML_FILE}" "$(escape_html_attribute "${lMODUL_NAME}")"
         # add module anchor to navigation
         NAV_LINK="$(sed -e "s@LINK@#${lA_MODUL_NAME}@g" <<<"${MODUL_LINK}")"
-        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""$(escape_sed_replacement "${lMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""$(escape_sed_replacement "$(escape_html_attribute "${lMODUL_NAME}")")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
       fi
     fi
 
@@ -702,8 +703,8 @@ generate_report_file() {
           lLINE="$(sed -e "s@ANCHOR@$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lSUBMODUL_NAME}")""${LINK_END}"
           sed -i -E "s@$(escape_sed_pattern "${lSUBMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
           # Add anchor to file
-          lSUB_NAV_LINK="$(sed -e "s@LINK@#${lA_SUBMODUL_NAME}@g" <<<"${SUBMODUL_LINK}")"
-          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${lSUB_NAV_LINK}""$(escape_sed_replacement "${lSUBMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+          lSUB_NAV_LINK="$(sed -e "s@LINK@#$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${SUBMODUL_LINK}")"
+          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"$(escape_sed_replacement "${lSUB_NAV_LINK}")""$(escape_sed_replacement "$(escape_html_attribute "${lSUBMODUL_NAME}")")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
         fi
       done
     fi
@@ -867,13 +868,15 @@ add_arrows() {
     if [[ "${lM_NUM}" -gt 0 ]]; then
       lFIRST_LINK="${ALL_MODULE_ARR[$((lM_NUM - 1))]}"
       lLINE_NUMBER_A_BUTTON=$(grep -a -m 1 -n "buttonForward" "${ALL_MODULE_ARR[${lM_NUM}]}" | cut -d ":" -f 1 || true)
-      lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "./$(basename "${lFIRST_LINK}")")@g" <<<"${ARROW_LINK}")"
+      # lHTML_LINK="$(sed -e "s@LINK@./""$(basename "${lFIRST_LINK}")""@g" <<<"${ARROW_LINK}")"
+      lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "./$(basename "${lFIRST_LINK}")")@g" <<<"${ARROW_LINK}")"
       sed -i -e "${lLINE_NUMBER_A_BUTTON}"'s@^@'"${lHTML_LINK}"'@' -e "${lLINE_NUMBER_A_BUTTON}"'s@$@'"${LINK_END}"'@' -e "${lLINE_NUMBER_A_BUTTON}""s@nonClickable @@" -e "${lLINE_NUMBER_A_BUTTON}""s@stroke=\"#444\"@stroke=\"#fff\"@" "${ALL_MODULE_ARR[${lM_NUM}]}" || true
     fi
     if [[ "$((lM_NUM + 1))" -lt "${#ALL_MODULE_ARR[@]}" ]]; then
       lSECOND_LINK="${ALL_MODULE_ARR[$((lM_NUM + 1))]}"
       lLINE_NUMBER_A_BUTTON=$(grep -a -m 1 -n "buttonBack" "${ALL_MODULE_ARR[${lM_NUM}]}" | cut -d ":" -f 1 || true)
-      lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "./$(basename "${lSECOND_LINK}")")@g" <<<"${ARROW_LINK}")"
+      # lHTML_LINK="$(sed -e "s@LINK@./""$(basename "${lSECOND_LINK}")""@g" <<<"${ARROW_LINK}")"
+      lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "./$(basename "${lSECOND_LINK}")")@g" <<<"${ARROW_LINK}")"
       sed -i -e "${lLINE_NUMBER_A_BUTTON}"'s@^@'"${lHTML_LINK}"'@' -e "${lLINE_NUMBER_A_BUTTON}"'s@$@'"${LINK_END}"'@' -e "${lLINE_NUMBER_A_BUTTON}""s@nonClickable @@" -e "${lLINE_NUMBER_A_BUTTON}""s@stroke=\"#444\"@stroke=\"#fff\"@" "${ALL_MODULE_ARR[${lM_NUM}]}" || true
     fi
   done

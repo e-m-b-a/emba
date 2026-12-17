@@ -81,8 +81,8 @@ teardown() {
   [ "$(grep -c '<a id="phpscriptvulnerabilitiesprogpilot">PHP script vulnerabilities (progpilot)</a>' "${lHTML_FILE}")" -eq 1 ]
   [ "$(grep -c '<a id="querynisandnisauthenticationsupport">Query NIS and NIS+ authentication support</a>' "${lHTML_FILE}")" -eq 1 ]
   # @ is stored as &commat; - the & must not be expanded to the matched text in the anchor or in the navigation
-  [ "$(grep -c -F '<a id="aianalysisforgettycommatservice">AI analysis for getty&commat;.service</a>' "${lHTML_FILE}")" -eq 1 ]
-  [ "$(grep -c -F 'href="#aianalysisforgettycommatservice" title="#aianalysisforgettycommatservice" >AI analysis for getty&commat;.service</a>' "${lHTML_FILE}")" -eq 1 ]
+  [ "$(grep -c -F '<a id="aianalysisforgetty&commat;service">AI analysis for getty&commat;.service</a>' "${lHTML_FILE}")" -eq 1 ]
+  [ "$(grep -c -F 'href="#aianalysisforgetty&commat;service" title="#aianalysisforgetty&commat;service" >AI analysis for getty&commat;.service</a>' "${lHTML_FILE}")" -eq 1 ]
 }
 
 @test "strip_color_tags handles bold ANSI codes" {
