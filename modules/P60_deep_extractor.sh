@@ -260,6 +260,20 @@ deeper_extractor_threader() {
       # the deep extractor uses the carve mode to recover as much data as
       # possible from non Linux filesystems
       binwalker_matryoshka "${lFILE_TMP}" "${lFILE_TMP}_binwalk_extracted" "${lBINWALK_LOG_FILE}" "carve"
+      carve_output_recovery "${lFILE_TMP}_binwalk_extracted" "${lBINWALK_LOG_FILE}"
+      # register the recovered blocks in the P99 backend so the next deep
+      # extraction round processes them
+      local lCARVE_LIST=""
+      local lCARVE_COUNT=0
+      lCARVE_LIST="${TMP_DIR}/p60_carve_recovered_${lFILE_MD5}.list"
+      remove_uprintable_paths "${lFILE_TMP}_binwalk_extracted/carve_recovered" || true
+      find "${lFILE_TMP}_binwalk_extracted" -path "*/carve_recovered/*" -type f -print0 2>/dev/null >"${lCARVE_LIST}"
+      lCARVE_COUNT="$(tr -cd '\0' <"${lCARVE_LIST}" | wc -c)"
+      lCARVE_COUNT="${lCARVE_COUNT// /}"
+      if [[ "${lCARVE_COUNT}" -gt 0 ]]; then
+        populate_p99_backend "${lCARVE_LIST}" "P60_deep_extractor" "${lCARVE_COUNT}" || true
+      fi
+      rm -f -- "${lCARVE_LIST}"
       if [[ -f "${lBINWALK_LOG_FILE}" ]]; then
         print_output "[+] Binwalk extraction output for ${lEXTRACTION_FILE_NAME}" "" "${lBINWALK_LOG_FILE}"
       fi
