@@ -552,6 +552,8 @@ emulate_strace_run() {
   local lFILENAME_MISSING=""
   local lPATH_MISSING=""
   local lFILENAME_FOUND=""
+  local lROOT_DIR=""
+  local lTARGET_DIR=""
 
   write_log "\\n-----------------------------------------------------------------\\n" "${lLOG_FILE_STRACER}"
 
@@ -610,6 +612,19 @@ emulate_strace_run() {
         write_log "[*] Trying to identify this missing file: ${ORANGE}${lFILENAME_MISSING}${NC}" "${lLOG_FILE_STRACER}"
         lPATH_MISSING=$(dirname "${MISSING_AREA}")
 
+        # the path comes from the emulated binary: refuse ../ segments and any directory that resolves
+        # (also through symlinks in the firmware root) outside of the emulation root
+        if [[ "/${MISSING_AREA}/" == *"/../"* ]]; then
+          write_log "[-] Ignoring missing area with ../ segments: ${ORANGE}${MISSING_AREA}${NC}" "${lLOG_FILE_STRACER}"
+          continue
+        fi
+        lROOT_DIR=$(realpath -m -- "${R_PATH}")
+        lTARGET_DIR=$(realpath -m -- "${lROOT_DIR}/${lPATH_MISSING}")
+        if [[ "${lTARGET_DIR}" != "${lROOT_DIR}" && "${lTARGET_DIR}" != "${lROOT_DIR}/"* ]]; then
+          write_log "[-] Ignoring missing area outside of the emulation root: ${ORANGE}${MISSING_AREA}${NC}" "${lLOG_FILE_STRACER}"
+          continue
+        fi
+
         lFILENAME_FOUND=$(find "${EMULATION_PATH_BASE}" -xdev -ignore_readdir_race -name "${lFILENAME_MISSING}" 2>/dev/null | sort -u | head -1 || true)
         if [[ "${lFILENAME_FOUND}" == *"/proc/"* || "${lFILENAME_FOUND}" == *"/sys/"* || "${lFILENAME_FOUND}" == *"/dev/"* ]]; then
           continue
@@ -618,17 +633,17 @@ emulate_strace_run() {
           write_log "[*] Possible matching file found: ${ORANGE}${lFILENAME_FOUND}${NC}" "${lLOG_FILE_STRACER}"
         fi
 
-        if [[ ! -d "${R_PATH}""${lPATH_MISSING}" ]]; then
-          write_log "[*] Creating directory ${ORANGE}${R_PATH}${lPATH_MISSING}${NC}" "${lLOG_FILE_STRACER}"
-          mkdir -p -- "${R_PATH}""${lPATH_MISSING}" 2>/dev/null || true
+        if [[ ! -d "${lTARGET_DIR}" ]]; then
+          write_log "[*] Creating directory ${ORANGE}${lTARGET_DIR}${NC}" "${lLOG_FILE_STRACER}"
+          mkdir -p -- "${lTARGET_DIR}" 2>/dev/null || true
           # continue
         fi
         if [[ -n "${lFILENAME_FOUND}" ]]; then
-          write_log "[*] Copy file ${ORANGE}${lFILENAME_FOUND}${NC} to ${ORANGE}${R_PATH}${lPATH_MISSING}/${NC}" "${lLOG_FILE_STRACER}"
+          write_log "[*] Copy file ${ORANGE}${lFILENAME_FOUND}${NC} to ${ORANGE}${lTARGET_DIR}/${NC}" "${lLOG_FILE_STRACER}"
           local lOUTPUT=""
           lOUTPUT=$(file -b "${lFILENAME_FOUND}")
           if [[ "${lOUTPUT}" != *"(named pipe)" ]]; then
-            cp -L -- "${lFILENAME_FOUND}" "${R_PATH}${lPATH_MISSING}" 2>/dev/null || true
+            cp -L -- "${lFILENAME_FOUND}" "${lTARGET_DIR}" 2>/dev/null || true
           fi
           continue
         else
