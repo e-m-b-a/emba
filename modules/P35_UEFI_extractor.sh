@@ -315,6 +315,6 @@ uefi_extractor() {
 
   print_ln
 
-  write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "directory counter" "UEFI architecture"
-  write_csv_log "UEFITool extractor" "${lFIRMWARE_PATH_}" "${lEXTRACTION_DIR_}" "${FILES_UEFI}" "${lDIRS_UEFI}" "${lEFI_ARCH}"
+  local lLOG_ARRAY_OUT=("EMBA module name=P35_UEFI_extractor" "Extractor module=UEFITool extractor" "Original file=${lFIRMWARE_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${FILES_UEFI}" "directory counter=${lDIRS_UEFI}" "UEFI architecture=${lEFI_ARCH}")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }
