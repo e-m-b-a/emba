@@ -20,7 +20,6 @@
 : "${DEBUG:=0}"
 export DEBUG
 
-
 export INDEX_FILE="index.html"
 export MAIN_LOG="./emba.log"
 export ERROR_LOG="./emba_error.log"
