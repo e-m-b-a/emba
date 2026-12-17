@@ -153,13 +153,13 @@ P55_unblob_extractor() {
       print_output "[*] Found ${ORANGE}${#lFILES_BINWALK_ARR[@]}${NC} files."
       print_output "[*] Additionally the Linux path counter is ${ORANGE}${lLINUX_PATH_COUNTER_BINWALK}${NC}."
       print_ln
-      write_csv_log "FILES Binwalk recovery mode" "LINUX_PATH_COUNTER Binwalk"
-      write_csv_log "${#lFILES_BINWALK_ARR[@]}" "${lLINUX_PATH_COUNTER_BINWALK}"
+      local lLOG_ARRAY_OUT=("EMBA module name=P55_unblob_extractor" "FILES Binwalk recovery mode=${#lFILES_BINWALK_ARR[@]}" "LINUX_PATH_COUNTER Binwalk=${lLINUX_PATH_COUNTER_BINWALK}")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
   fi
 
-  write_csv_log "FILES Unblob" "LINUX_PATH_COUNTER Unblob"
-  write_csv_log "${#lFILES_UNBLOB_ARR[@]}" "${lLINUX_PATH_COUNTER_UNBLOB}"
+  local lLOG_ARRAY_OUT=("EMBA module name=P55_unblob_extractor" "FILES Unblob=${#lFILES_UNBLOB_ARR[@]}" "LINUX_PATH_COUNTER Unblob=${lLINUX_PATH_COUNTER_UNBLOB}")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
   module_end_log "${FUNCNAME[0]}" "${#lFILES_UNBLOB_ARR[@]}"
 }

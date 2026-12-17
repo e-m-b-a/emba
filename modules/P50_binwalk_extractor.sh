@@ -107,8 +107,8 @@ P50_binwalk_extractor() {
 
   detect_root_dir_helper "${lOUTPUT_DIR_BINWALK}"
 
-  write_csv_log "FILES Binwalk" "LINUX_PATH_COUNTER Binwalk"
-  write_csv_log "${#lFILES_BINWALK_ARR[@]}" "${lLINUX_PATH_COUNTER_BINWALK}"
+  local lLOG_ARRAY_OUT=("EMBA module name=P50_binwalk_extractor" "FILES Binwalk=${#lFILES_BINWALK_ARR[@]}" "LINUX_PATH_COUNTER Binwalk=${lLINUX_PATH_COUNTER_BINWALK}")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
   module_end_log "${FUNCNAME[0]}" "${#lFILES_BINWALK_ARR[@]}"
 }

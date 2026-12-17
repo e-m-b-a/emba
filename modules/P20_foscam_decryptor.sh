@@ -76,8 +76,8 @@ foscam_enc_extractor() {
         backup_var "FIRMWARE_PATH" "${FIRMWARE_PATH}"
         print_ln
         print_output "[*] Firmware file details: ${ORANGE}$(file "${lEXTRACTION_FILE_}")${NC}"
-        write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-        write_csv_log "Foscam decryptor" "${lFOSCAM_ENC_PATH_}" "${lEXTRACTION_FILE_}" "1" "NA" "NA"
+        local lLOG_ARRAY_OUT=("EMBA module name=P20_foscam_decryptor" "Extractor module=Foscam decryptor" "Original file=${lFOSCAM_ENC_PATH_}" "extracted file/dir=${lEXTRACTION_FILE_}" "file counter=1" "further details=NA")
+        write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
         lFOSCAM_DECRYTED=1
         if [[ -z "${FW_VENDOR:-}" ]]; then
           export FW_VENDOR="Foscam"
@@ -196,7 +196,8 @@ foscam_ubi_extractor() {
 
       export FIRMWARE_PATH="${LOG_DIR}"/firmware
       backup_var "FIRMWARE_PATH" "${FIRMWARE_PATH}"
-      write_csv_log "Foscam decryptor/extractor" "${lFIRMWARE_PATH_}" "${lEXTRACTION_DIR_}" "${#lFILES_FOSCAM_UBI_ARR[@]}" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=P20_foscam_decryptor" "Extractor module=Foscam decryptor/extractor" "Original file=${lFIRMWARE_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${#lFILES_FOSCAM_UBI_ARR[@]}" "further details=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
 
     # print_output "[*] Unloading nandsim module"
