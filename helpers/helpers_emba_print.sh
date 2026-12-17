@@ -353,6 +353,44 @@ write_csv_log_to_path() {
   echo "$(printf '%s;%s;' "${lSOURCE_MODULE}" "${lCSV_ITEMS[@]}" && printf '\n')" >>"${lCSV_LOG}" || true
 }
 
+# Universal module log writer - one call for csv and/or json
+# The input is one universal array with "key=value" entries, built like:
+#   local lLOG_ARRAY_OUT=("EMBA module name=S12_binary_protection" "Binary path=${lBINARY}")
+#   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
+# csv:  the values (text after the first "=") are written as one row to LOG_DIR/csv_logs/<module_name>.csv
+#       entries without "=" are written as they are (e.g. an array with the csv header names)
+# json: the key=value entries are written via write_json_module_log_entry -> LOG_DIR/json_logs/<module_name>.json
+# $1: output format - csv, json or both
+# $@: the entries of the universal array
+write_module_log_entry() {
+  local lLOG_FORMAT="${1:-both}"
+  shift || true
+  local lLOG_ITEMS_ARR=("$@")
+  local lCSV_LOG="${LOG_FILE_NAME/\.txt/\.csv}"
+  lCSV_LOG="${CSV_DIR}""/""${lCSV_LOG}"
+
+  if [[ "${lLOG_FORMAT}" != "csv" && "${lLOG_FORMAT}" != "json" && "${lLOG_FORMAT}" != "both" ]]; then
+    print_error "[-] WARNING: Unknown log format ${lLOG_FORMAT} - use csv, json or both"
+    return
+  fi
+  if [[ "${#lLOG_ITEMS_ARR[@]}" -eq 0 ]]; then
+    print_error "[-] WARNING: write_module_log_entry called without log entries"
+    return
+  fi
+
+  if [[ "${lLOG_FORMAT}" != "json" ]]; then
+    # "${arr[@]#*=}" strips the key from every entry #
+    if ! [[ -s "${lCSV_LOG}" ]]; then
+      # "${arr[@]%%=*}" keeps only the key of every entry
+      write_csv_log "${lLOG_ITEMS_ARR[@]%%=*}"
+    fi
+    write_csv_log "${lLOG_ITEMS_ARR[@]#*=}"
+  fi
+  if [[ "${lLOG_FORMAT}" != "csv" ]]; then
+    write_json_module_log_entry "${lLOG_ITEMS_ARR[@]}"
+  fi
+}
+
 # For generating json log file in LOG_DIR/json_logs/<module_name>.json
 # Usually this is the json equivalent to the write_csv_log
 # We write to tmp files which we put together via write_json_module_log(), which is automatically called in module_end_log()
