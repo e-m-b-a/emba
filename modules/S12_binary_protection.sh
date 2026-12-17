@@ -28,11 +28,6 @@ S12_binary_protection() {
   local lWAIT_PIDS_S12=()
 
   if [[ -f "${EXT_DIR}"/checksec ]]; then
-<<<<<<< HEAD
-    write_csv_log "RELRO" "STACK CANARY" "NX" "PIE" "RPATH" "RUNPATH" "Symbols" "FORTIFY" "Fortified" "Fortifiable" "FILE"
-=======
-
->>>>>>> cad4ef0e (using the universal module for all the P Modules zo create both json and csv and changing the layout for the csv)
     printf "\t%-13.13s  %-16.16s  %-11.11s  %-11.11s  %-11.11s  %-11.11s  %-11.11s  %-5.5s  %s\n" \
       "RELRO" "CANARY" "NX" "PIE" "RPATH" "RUNPATH" "SYMBOLS" "FORTIFY" "FILE" | tee -a "${TMP_DIR}"/s12.tmp
 
@@ -59,10 +54,6 @@ S12_binary_protection() {
 
 binary_protection_threader() {
   local lBINARY="${1:-}"
-<<<<<<< HEAD
-=======
-
->>>>>>> cad4ef0e (using the universal module for all the P Modules zo create both json and csv and changing the layout for the csv)
   local lCANARY=""
   local lFORTIFY=""
   local lNX=""
@@ -80,10 +71,6 @@ binary_protection_threader() {
 
   # we usually use ; instead of , for csv ...
   lCSV_BIN_OUT=${lCSV_BIN_OUT//,/\;}
-<<<<<<< HEAD
-  write_csv_log "${lCSV_BIN_OUT}"
-=======
->>>>>>> cad4ef0e (using the universal module for all the P Modules zo create both json and csv and changing the layout for the csv)
 
   # coloring the output from csv
   lCSV_BIN_OUT=$(sed -r "s/(No\ RELRO)/${RED_}&${NC_}/g" <<<"${lCSV_BIN_OUT}")
