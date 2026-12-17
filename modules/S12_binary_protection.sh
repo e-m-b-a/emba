@@ -28,7 +28,11 @@ S12_binary_protection() {
   local lWAIT_PIDS_S12=()
 
   if [[ -f "${EXT_DIR}"/checksec ]]; then
+<<<<<<< HEAD
     write_csv_log "RELRO" "STACK CANARY" "NX" "PIE" "RPATH" "RUNPATH" "Symbols" "FORTIFY" "Fortified" "Fortifiable" "FILE"
+=======
+
+>>>>>>> cad4ef0e (using the universal module for all the P Modules zo create both json and csv and changing the layout for the csv)
     printf "\t%-13.13s  %-16.16s  %-11.11s  %-11.11s  %-11.11s  %-11.11s  %-11.11s  %-5.5s  %s\n" \
       "RELRO" "CANARY" "NX" "PIE" "RPATH" "RUNPATH" "SYMBOLS" "FORTIFY" "FILE" | tee -a "${TMP_DIR}"/s12.tmp
 
@@ -55,6 +59,10 @@ S12_binary_protection() {
 
 binary_protection_threader() {
   local lBINARY="${1:-}"
+<<<<<<< HEAD
+=======
+
+>>>>>>> cad4ef0e (using the universal module for all the P Modules zo create both json and csv and changing the layout for the csv)
   local lCANARY=""
   local lFORTIFY=""
   local lNX=""
@@ -65,14 +73,17 @@ binary_protection_threader() {
   local lSYMBOLS=""
   local lFILE=""
   local lCSV_BIN_OUT=""
-  # lJSON_ARRAY_OUT only needed for JSON logging
-  local lJSON_ARRAY_OUT=()
+  # lLOG_ARRAY_OUT is the universal log entry for the csv and the json log
+  local lLOG_ARRAY_OUT=()
 
   lCSV_BIN_OUT=$("${EXT_DIR}"/checksec --format=csv --file="${lBINARY}")
 
   # we usually use ; instead of , for csv ...
   lCSV_BIN_OUT=${lCSV_BIN_OUT//,/\;}
+<<<<<<< HEAD
   write_csv_log "${lCSV_BIN_OUT}"
+=======
+>>>>>>> cad4ef0e (using the universal module for all the P Modules zo create both json and csv and changing the layout for the csv)
 
   # coloring the output from csv
   lCSV_BIN_OUT=$(sed -r "s/(No\ RELRO)/${RED_}&${NC_}/g" <<<"${lCSV_BIN_OUT}")
@@ -130,18 +141,20 @@ binary_protection_threader() {
   printf "\t%-22.22s  %-25.25s  %-20.20s  %-20.20s  %-20.20s  %-20.20s  %-20.20s  %-5.5s  %s\n" \
     "${lRELRO}" "${lCANARY}" "${lNX}" "${lPIE}" "${lRPATH}" "${lRUNPATH}" "${lSYMBOLS}" "${lFORTIFY}" "${lFILE}" | tee -a "${TMP_DIR}"/s12.tmp || true
 
-  lJSON_ARRAY_OUT+=("EMBA module name=S12_binary_protection")
-  lJSON_ARRAY_OUT+=("Source of results=checksec")
-  lJSON_ARRAY_OUT+=("Binary path=${lBINARY}")
-  lJSON_ARRAY_OUT+=("Binary name=$(basename "${lBINARY}")")
-  lJSON_ARRAY_OUT+=("RELRO=$(strip_color_codes "${lRELRO}")")
-  lJSON_ARRAY_OUT+=("Stack Canaries=$(strip_color_codes "${lCANARY}")")
-  lJSON_ARRAY_OUT+=("NX Memory protection=$(strip_color_codes "${lNX}")")
-  lJSON_ARRAY_OUT+=("PIE=$(strip_color_codes "${lPIE}")")
-  lJSON_ARRAY_OUT+=("RPATH=$(strip_color_codes "${lRPATH}")")
-  lJSON_ARRAY_OUT+=("RUNPATH=$(strip_color_codes "${lRUNPATH}")")
-  lJSON_ARRAY_OUT+=("SYMBOLS=$(strip_color_codes "${lSYMBOLS}")")
-  lJSON_ARRAY_OUT+=("FORTIFY=$(strip_color_codes "${lFORTIFY}")")
+  lLOG_ARRAY_OUT+=("EMBA module name=S12_binary_protection")
+  lLOG_ARRAY_OUT+=("Source of results=checksec")
+  lLOG_ARRAY_OUT+=("Binary path=${lBINARY}")
+  lLOG_ARRAY_OUT+=("Binary name=$(basename "${lBINARY}")")
+  lLOG_ARRAY_OUT+=("RELRO=$(strip_color_codes "${lRELRO}")")
+  lLOG_ARRAY_OUT+=("Stack Canaries=$(strip_color_codes "${lCANARY}")")
+  lLOG_ARRAY_OUT+=("NX Memory protection=$(strip_color_codes "${lNX}")")
+  lLOG_ARRAY_OUT+=("PIE=$(strip_color_codes "${lPIE}")")
+  lLOG_ARRAY_OUT+=("RPATH=$(strip_color_codes "${lRPATH}")")
+  lLOG_ARRAY_OUT+=("RUNPATH=$(strip_color_codes "${lRUNPATH}")")
+  lLOG_ARRAY_OUT+=("SYMBOLS=$(strip_color_codes "${lSYMBOLS}")")
+  lLOG_ARRAY_OUT+=("FORTIFY=$(strip_color_codes "${lFORTIFY}")")
+  lLOG_ARRAY_OUT+=("Fortified=$(cut -d ';' -f9 <<<"${lCSV_BIN_OUT}")")
+  lLOG_ARRAY_OUT+=("Fortifiable=$(cut -d ';' -f10 <<<"${lCSV_BIN_OUT}")")
 
-  write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }

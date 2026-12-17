@@ -33,8 +33,8 @@ P02_firmware_bin_file_check() {
   # we set this var global to 1 if we find something UEFI related
   export UEFI_DETECTED=0
 
-  write_csv_log "Entity" "data" "Notes"
-  write_csv_log "Firmware path" "${FIRMWARE_PATH}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Firmware path" "data=${FIRMWARE_PATH}" "Notes=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
   if [[ -d "${FIRMWARE_PATH}" ]]; then
     export FIRMWARE_PATH="${LOG_DIR}"/firmware/
@@ -77,15 +77,19 @@ get_fw_file_details() {
   local lFIRMWARE_PATH_BIN="${1:-}"
 
   SHA512_CHECKSUM="$(sha512sum "${lFIRMWARE_PATH_BIN}" | awk '{print $1}')"
-  write_csv_log "SHA512" "${SHA512_CHECKSUM:-}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=SHA512" "data=${SHA512_CHECKSUM:-}" "Notes=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   SHA1_CHECKSUM="$(sha1sum "${lFIRMWARE_PATH_BIN}" | awk '{print $1}')"
-  write_csv_log "SHA1" "${SHA1_CHECKSUM:-}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=SHA1" "data=${SHA1_CHECKSUM:-}" "Notes=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   MD5_CHECKSUM="$(md5sum "${lFIRMWARE_PATH_BIN}" | awk '{print $1}')"
-  write_csv_log "MD5" "${MD5_CHECKSUM:-}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=MD5" "data=${MD5_CHECKSUM:-}" "Notes=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
   # entropy checking on binary file
   ENTROPY="$(ent "${lFIRMWARE_PATH_BIN}" | grep Entropy | sed -e 's/^Entropy\ \=\ //')"
-  write_csv_log "Entropy" "${ENTROPY:-}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Entropy" "data=${ENTROPY:-}" "Notes=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }
 
 print_fw_file_details() {
@@ -210,7 +214,8 @@ fw_bin_detector() {
     # we set the FIRMWARE_PATH to the kernel config path if we have only -k parameter
     if [[ "$(md5sum "${KERNEL_CONFIG}" | awk '{print $1}')" == "$(md5sum "${FIRMWARE_PATH}" | awk '{print $1}')" ]]; then
       print_output "[+] Identified Linux kernel configuration file"
-      write_csv_log "kernel config" "yes" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=kernel config" "data=yes" "Notes=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
       export SKIP_PRE_CHECKERS=1
       # for the kernel configuration only test we only need module s25
       export SELECT_MODULES=("S25")
@@ -221,7 +226,8 @@ fw_bin_detector() {
   if [[ "${lBMC_CHECK}" -gt 0 ]]; then
     print_output "[+] Identified possible Supermicro BMC encrpyted firmware - using BMC extraction module"
     export BMC_ENC_DETECTED=1
-    write_csv_log "BMC encrypted" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=BMC encrypted" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lDJI_PRAK_ENC_CHECK}" -gt 0 ]]; then
     if file "${FIRMWARE_PATH}" | grep -q "POSIX tar archive"; then
@@ -229,7 +235,8 @@ fw_bin_detector() {
       DJI_PRAK_DETECTED=1
       # UEFI is FP and we reset it now
       lUEFI_CHECK=0
-      write_csv_log "DJI-PRAK" "yes" "tar compressed"
+      local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=DJI-PRAK" "data=yes" "Notes=tar compressed")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
   fi
   if [[ "${lDJI_XV4_ENC_CHECK}" -gt 0 ]]; then
@@ -237,12 +244,14 @@ fw_bin_detector() {
     DJI_XV4_DETECTED=1
     # UEFI is FP and we reset it now
     lUEFI_CHECK=0
-    write_csv_log "DJI-xV4" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=DJI-xV4" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lAVM_CHECK}" -gt 0 ]] || [[ "${FW_VENDOR}" == *"AVM"* ]]; then
     print_output "[+] Identified AVM firmware."
     export AVM_DETECTED=1
-    write_csv_log "AVM firmware detected" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=AVM firmware detected" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"gzip compressed data"* || "${lFILE_BIN_OUT}" == *"Zip archive data"* ||
     "${lFILE_BIN_OUT}" == *"POSIX tar archive"* || "${lFILE_BIN_OUT}" == *"ISO 9660 CD-ROM filesystem data"* ||
@@ -251,28 +260,32 @@ fw_bin_detector() {
     # as the AVM images are also zip files we need to bypass it here:
     if [[ "${AVM_DETECTED}" -ne 1 ]]; then
       print_output "[+] Identified gzip/zip/tar/iso/xz/bzip2 archive file"
-      write_csv_log "basic compressed" "yes" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=basic compressed" "data=yes" "Notes=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
   fi
   if [[ "${lFILE_BIN_OUT}" == *"QEMU QCOW2 Image"* ]] || [[ "${lFILE_BIN_OUT}" == *"QEMU QCOW Image"* ]]; then
     print_output "[+] Identified Qemu QCOW image - using QCOW extraction module"
     export QCOW_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "Qemu QCOW firmware detected" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Qemu QCOW firmware detected" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Debian binary package"* ]]; then
     print_output "[+] Identified Debian package archive file - using package extraction module"
     cp "${lCHECK_FILE}" "${LOG_DIR}/firmware/${lCHECK_FILE_NAME}.deb" || print_error "[-] Deb package copy process failed"
     write_csv_log_to_path "${P99_CSV_LOG}" "P02_firmware_bin_file_check" "${LOG_DIR}/firmware/${lCHECK_FILE_NAME}.deb" "NA" "NA" "NA" "NA" "NA" "${lFILE_BIN_OUT}" "${MD5_CHECKSUM}"
     export DISABLE_DEEP=1
-    write_csv_log "DEB" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=DEB" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Java archive data"* ]]; then
     print_output "[+] Identified Java archive package - using package extraction module"
     cp "${lCHECK_FILE}" "${LOG_DIR}/firmware/${lCHECK_FILE_NAME}.jar" || print_error "[-] Java archive copy process failed"
     write_csv_log_to_path "${P99_CSV_LOG}" "P02_firmware_bin_file_check" "${LOG_DIR}/firmware/${lCHECK_FILE_NAME}.jar" "NA" "NA" "NA" "NA" "NA" "${lFILE_BIN_OUT}" "${MD5_CHECKSUM}"
     export DISABLE_DEEP=1
-    write_csv_log "JAR" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=JAR" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
 
   if [[ "${lFILE_BIN_OUT}" == *"RPM v3.0 bin"* ]]; then
@@ -280,79 +293,92 @@ fw_bin_detector() {
     cp "${lCHECK_FILE}" "${LOG_DIR}/firmware/${lCHECK_FILE_NAME}.rpm" || print_error "[-] RPM package copy process failed"
     write_csv_log_to_path "${P99_CSV_LOG}" "P02_firmware_bin_file_check" "${LOG_DIR}/firmware/${lCHECK_FILE_NAME}.rpm" "NA" "NA" "NA" "NA" "NA" "${lFILE_BIN_OUT}" "${MD5_CHECKSUM}"
     export DISABLE_DEEP=1
-    write_csv_log "RPM" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=RPM" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"VMware4 disk image"* ]]; then
     print_output "[+] Identified VMWware VMDK archive file - using VMDK extraction module"
     export VMDK_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "VMDK" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=VMDK" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"UBI image"* ]]; then
     print_output "[+] Identified UBI filesystem image - using UBI extraction module"
     export UBI_IMAGE=1
     lUEFI_CHECK=0
-    write_csv_log "UBI filesystem" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=UBI filesystem" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lHEX_FIRST_LINE}" == *"SHRS"* ]]; then
     print_output "[+] Identified D-Link SHRS encrpyted firmware - using D-Link extraction module"
     export DLINK_ENC_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "D-Link SHRS" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=D-Link SHRS" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lHEX_FIRST_LINE}" =~ 00000000\ \ 00\ 00\ 00\ 00\ 00\ 00\ 0.\ ..\ \ 00\ 00\ 0.\ ..\ 31\ 32\ 33\ 00 ]]; then
     print_output "[+] Identified EnGenius encrpyted firmware - using EnGenius extraction module"
     export ENGENIUS_ENC_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "EnGenius encrypted" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=EnGenius encrypted" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lHEX_FIRST_LINE}" =~ 00000000\ \ 00\ 00\ 00\ 00\ 00\ 00\ 01\ 01\ \ 00\ 00\ 0.\ ..\ 33\ 2e\ 3[89]\ 2e ]]; then
     print_output "[+] Identified EnGenius encrpyted firmware - using EnGenius extraction module"
     export ENGENIUS_ENC_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "EnGenius encrypted" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=EnGenius encrypted" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lHEX_FIRST_LINE}" == *"encrpted_img"* ]]; then
     print_output "[+] Identified D-Link encrpted_img encrpyted firmware - using D-Link extraction module"
     export DLINK_ENC_DETECTED=2
     lUEFI_CHECK=0
-    write_csv_log "D-Link encrpted_img encrypted" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=D-Link encrpted_img encrypted" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"u-boot legacy uImage"* ]]; then
     print_output "[+] Identified u-boot firmware image"
     export UBOOT_IMAGE=1
     lUEFI_CHECK=0
-    write_csv_log "Uboot image" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Uboot image" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Unix Fast File system [v2]"* ]]; then
     print_output "[+] Identified UFS filesytem - using UFS filesytem extraction module"
     export BSD_UFS=1
     lUEFI_CHECK=0
-    write_csv_log "BSD UFS filesystem" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=BSD UFS filesystem" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Linux rev 1.0 ext2 filesystem data"* ]]; then
     print_output "[+] Identified Linux ext2 filesytem - using EXT filesytem extraction module"
     export EXT_IMAGE=1
     lUEFI_CHECK=0
-    write_csv_log "EXT2 filesystem" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=EXT2 filesystem" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Linux rev 1.0 ext3 filesystem data"* ]]; then
     print_output "[+] Identified Linux ext3 filesytem - using EXT filesytem extraction module"
     export EXT_IMAGE=1
     lUEFI_CHECK=0
-    write_csv_log "EXT3 filesystem" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=EXT3 filesystem" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Linux rev 1.0 ext4 filesystem data"* ]]; then
     print_output "[+] Identified Linux ext4 filesytem - using EXT filesytem extraction module"
     export EXT_IMAGE=1
     lUEFI_CHECK=0
-    write_csv_log "EXT4 filesystem" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=EXT4 filesystem" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lQNAP_ENC_CHECK}" == *"QNAP encrypted firmware footer , model"* ]]; then
     print_output "[+] Identified QNAP encrpyted firmware - using QNAP extraction module"
     export QNAP_ENC_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "QNAP encrypted filesystem" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=QNAP encrypted filesystem" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"ELF"* ]]; then
     # looks like we have only and ELF file to test
@@ -421,32 +447,37 @@ fw_bin_detector() {
       print_output "[+] Identified GPG compressed firmware - using GPG extraction module"
       export GPG_COMPRESS=1
       lUEFI_CHECK=0
-      write_csv_log "GPG compressed firmware" "yes" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=GPG compressed firmware" "data=yes" "Notes=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
   fi
   if [[ "${lHEX_FIRST_LINE}" == *"CrAU"* ]]; then
     print_output "[+] Identified Android OTA payload.bin update file - using Android extraction module"
     export ANDROID_OTA=1
     lUEFI_CHECK=0
-    write_csv_log "Android OTA update" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Android OTA update" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"openssl enc'd data with salted password"* ]]; then
     print_output "[+] Identified OpenSSL encrypted file - trying OpenSSL module for Foscam firmware"
     export OPENSSL_ENC_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "OpenSSL encrypted" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=OpenSSL encrypted" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lFILE_BIN_OUT}" == *"Motorola S-Record"* ]]; then
     print_output "[+] Identified Motorola S-Record firmware - using S-Record extraction module"
     export SREC_DETECTED=1
     lUEFI_CHECK=0
-    write_csv_log "Motorola S-Record" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Motorola S-Record" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   # This check is currently only tested on one firmware - further tests needed:
   if [[ "${lHEX_FIRST_LINE}" =~ 00000000\ \ 62\ 67\ 6e\ 00\ 00\ 00\ 00\ 00\ \ 00\ 00\ 00\  ]]; then
     print_output "[+] Identified Buffalo encrpyted firmware - using Buffalo extraction module"
     export BUFFALO_ENC_DETECTED=1
-    write_csv_log "Buffalo encrypted" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=Buffalo encrypted" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   if [[ "${lCHECK_FILE_NAME}" =~ .*\.ri ]] && [[ "${lFILE_BIN_OUT}" == *"data"* ]]; then
     # ri files are usually used by zyxel
@@ -455,7 +486,8 @@ fw_bin_detector() {
       print_output "[+] Identified ZyXel encrpyted ZIP firmware - using ZyXel extraction module"
       export ZYXEL_ZIP=1
       lUEFI_CHECK=0
-      write_csv_log "ZyXel encrypted ZIP" "yes" ""
+      local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=ZyXel encrypted ZIP" "data=yes" "Notes=")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
   fi
   if [[ "${lUEFI_CHECK}" -gt 0 ]]; then
@@ -465,7 +497,8 @@ fw_bin_detector() {
     if [[ "${UEFI_AMI_CAPSULE}" -gt 0 ]]; then
       print_output "[+] Identified possible UEFI-AMI capsule firmware - using capsule extractors"
     fi
-    write_csv_log "UEFI firmware detected" "yes" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P02_firmware_bin_file_check" "Entity=UEFI firmware detected" "data=yes" "Notes=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
 
   print_ln

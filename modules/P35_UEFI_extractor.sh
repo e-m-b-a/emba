@@ -214,8 +214,8 @@ ami_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-    write_csv_log "UEFI AMI extractor" "${lFIRMWARE_PATH_}" "${lEXTRACTION_DIR_}" "${#lFILES_UEFI_ARR[@]}" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P35_UEFI_extractor" "Extractor module=UEFI AMI extractor" "Original file=${lFIRMWARE_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${FILES_UEFI}" "further details=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
     if [[ "${#lFILES_UEFI_ARR[@]}" -gt 5 ]]; then
       # with UEFI_VERIFIED=1 we do not run deep-extraction
@@ -316,5 +316,5 @@ uefi_extractor() {
   print_ln
 
   write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "directory counter" "UEFI architecture"
-  write_csv_log "UEFITool extractor" "${lFIRMWARE_PATH_}" "${lEXTRACTION_DIR_}" "${#lFILES_UEFI_ARR[@]}" "${#lDIRS_UEFI_ARR[@]}" "${lEFI_ARCH}"
+  write_csv_log "UEFITool extractor" "${lFIRMWARE_PATH_}" "${lEXTRACTION_DIR_}" "${FILES_UEFI}" "${lDIRS_UEFI}" "${lEFI_ARCH}"
 }
