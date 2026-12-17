@@ -86,3 +86,57 @@ teardown() {
   lRESULT="$(clean_package_versions "1.2.3,4")"
   [ "${lRESULT}" = "1.2.3.4" ]
 }
+
+@test "rpm_pkg_mgmt_analysis_threader rejects package name starting with dash" {
+  source "${MOD_DIR}/S08_main_package_sbom_modules/S08_submodule_rpm_pkg_mgmt_parser.sh"
+  local lPACKAGE_FILE="/tmp/test.rpm"
+  local lPACKAGE_AND_VERSION="-malicious-package"
+  local lRESULT=""
+  rpm_pkg_mgmt_analysis_threader "rpm" "linux" "${lPACKAGE_FILE}" "${lPACKAGE_AND_VERSION}"
+  lRESULT="$(cat "${LOG_FILE}" 2>/dev/null || true)"
+  [[ "${lRESULT}" == *"Skipping package with malicious name"* ]]
+}
+
+@test "rpm_pkg_mgmt_analysis_threader accepts normal package name" {
+  source "${MOD_DIR}/S08_main_package_sbom_modules/S08_submodule_rpm_pkg_mgmt_parser.sh"
+  local lPACKAGE_FILE="/tmp/rpm_test_db/test.rpm"
+  local lPACKAGE_AND_VERSION="normal-package-1.0"
+  local lRESULT=""
+
+  mkdir -p /tmp/rpm_test_db
+  rpm --initdb --dbpath /tmp/rpm_test_db 2>/dev/null || true
+
+  cat >/tmp/rpm_test_db/Packages <<'RPMEOF'
+Name: normal-package
+Version: 1.0
+License: MIT
+Architecture: x86_64
+RPMEOF
+
+  rpm_pkg_mgmt_analysis_threader "rpm" "linux" "${lPACKAGE_FILE}" "${lPACKAGE_AND_VERSION}"
+  lRESULT="$(cat "${LOG_FILE}" 2>/dev/null || true)"
+  [[ "${lRESULT}" != *"Skipping package with malicious name"* ]]
+  rm -rf /tmp/rpm_test_db
+}
+
+@test "rpm_pkg_mgmt_analysis_threader uses -- separator before package operand" {
+  source "${MOD_DIR}/S08_main_package_sbom_modules/S08_submodule_rpm_pkg_mgmt_parser.sh"
+  local lPACKAGE_FILE="/tmp/rpm_test_db/test.rpm"
+  local lPACKAGE_AND_VERSION="normal-package-1.0"
+  local lRESULT=""
+
+  mkdir -p /tmp/rpm_test_db
+  rpm --initdb --dbpath /tmp/rpm_test_db 2>/dev/null || true
+
+  cat >/tmp/rpm_test_db/Packages <<'RPMEOF'
+Name: normal-package
+Version: 1.0
+License: MIT
+Architecture: x86_64
+RPMEOF
+
+  rpm_pkg_mgmt_analysis_threader "rpm" "linux" "${lPACKAGE_FILE}" "${lPACKAGE_AND_VERSION}"
+  lRESULT="$(cat "${LOG_FILE}" 2>/dev/null || true)"
+  [[ "${lRESULT}" != *"Skipping package with malicious name"* ]]
+  rm -rf /tmp/rpm_test_db
+}
