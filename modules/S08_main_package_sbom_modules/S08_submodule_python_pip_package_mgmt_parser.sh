@@ -61,25 +61,25 @@ S08_submodule_python_pip_package_mgmt_parser() {
     for lPIP_DIST_DIR in "${lPIP_PACKAGES_DIST_ARR[@]}"; do
       mapfile -t lPIP_DIST_INSTALLED_PACKAGES_ARR < <(find "${lPIP_DIST_DIR}" -name "METADATA" -type f)
       for lPIP_DIST_META_PACKAGE in "${lPIP_DIST_INSTALLED_PACKAGES_ARR[@]}"; do
-        lAPP_NAME=$(grep "^Name: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_NAME=$(grep -m1 "^Name: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_NAME=${lAPP_NAME/*:\ /}
         lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
         [[ -z "${lAPP_NAME}" ]] && continue
 
-        lAPP_VERS=$(grep "^Version: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_VERS=$(grep -m1 "^Version: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_VERS=${lAPP_VERS/*:\ /}
         lAPP_VERS=$(clean_package_details "${lAPP_VERS}")
         lAPP_VERS=$(clean_package_versions "${lAPP_VERS}")
 
-        lAPP_LIC=$(grep "^License: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_LIC=$(grep -m1 "^License: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_LIC=${lAPP_LIC/*:\ /}
 
-        lAPP_DESC=$(grep "^Summary: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_DESC=$(grep -m1 "^Summary: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_DESC=${lAPP_DESC/*:\ /}
         lAPP_DESC=$(clean_package_details "${lAPP_DESC}")
         lAPP_DESC=$(clean_package_versions "${lAPP_DESC}")
 
-        lAPP_MAINT=$(grep "^Author: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_MAINT=$(grep -m1 "^Author: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_MAINT=${lAPP_MAINT/*:\ /}
         lAPP_MAINT=$(clean_package_details "${lAPP_MAINT}")
         lAPP_MAINT=$(clean_package_versions "${lAPP_MAINT}")
@@ -128,25 +128,25 @@ S08_submodule_python_pip_package_mgmt_parser() {
 
       mapfile -t lPIP_DIST_INSTALLED_PACKAGES_ARR < <(find "${lPIP_DIST_DIR}" -name "PKG-INFO" -type f)
       for lPIP_DIST_META_PACKAGE in "${lPIP_DIST_INSTALLED_PACKAGES_ARR[@]}"; do
-        lAPP_NAME=$(grep "^Name: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_NAME=$(grep -m1 "^Name: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_NAME=${lAPP_NAME/*:\ /}
         lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
         [[ -z "${lAPP_NAME}" ]] && continue
 
-        lAPP_VERS=$(grep "^Version: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_VERS=$(grep -m1 "^Version: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_VERS=${lAPP_VERS/*:\ /}
         lAPP_VERS=$(clean_package_details "${lAPP_VERS}")
         lAPP_VERS=$(clean_package_versions "${lAPP_VERS}")
 
-        lAPP_LIC=$(grep "^License: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_LIC=$(grep -m1 "^License: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_LIC=${lAPP_LIC/*:\ /}
 
-        lAPP_DESC=$(grep "^Summary: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_DESC=$(grep -m1 "^Summary: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_DESC=${lAPP_DESC/*:\ /}
         lAPP_DESC=$(clean_package_details "${lAPP_DESC}")
         lAPP_DESC=$(clean_package_versions "${lAPP_DESC}")
 
-        lAPP_MAINT=$(grep "^Author: " "${lPIP_DIST_META_PACKAGE}" || true)
+        lAPP_MAINT=$(grep -m1 "^Author: " "${lPIP_DIST_META_PACKAGE}" || true)
         lAPP_MAINT=${lAPP_MAINT/*:\ /}
         lAPP_MAINT=$(clean_package_details "${lAPP_MAINT}")
         lAPP_MAINT=$(clean_package_versions "${lAPP_MAINT}")
@@ -213,25 +213,25 @@ S08_submodule_python_pip_package_mgmt_parser() {
     for lPIP_SITE_DIR in "${lPIP_PACKAGES_SITE_ARR[@]}"; do
       mapfile -t lPIP_SITE_INSTALLED_PACKAGES_ARR < <(find "${lPIP_SITE_DIR}" -name "METADATA" -type f)
       for lPIP_SITE_META_PACKAGE in "${lPIP_SITE_INSTALLED_PACKAGES_ARR[@]}"; do
-        lAPP_NAME=$(grep "^Name: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_NAME=$(grep -m1 "^Name: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_NAME=${lAPP_NAME/*:\ /}
         lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
         [[ -z "${lAPP_NAME}" ]] && continue
 
-        lAPP_VERS=$(grep "^Version: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_VERS=$(grep -m1 "^Version: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_VERS=${lAPP_VERS/*:\ /}
         lAPP_VERS=$(clean_package_details "${lAPP_VERS}")
         lAPP_VERS=$(clean_package_versions "${lAPP_VERS}")
 
-        lAPP_LIC=$(grep "^License: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_LIC=$(grep -m1 "^License: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_LIC=${lAPP_LIC/*:\ /}
 
-        lAPP_DESC=$(grep "^Summary: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_DESC=$(grep -m1 "^Summary: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_DESC=${lAPP_DESC/*:\ /}
         lAPP_DESC=$(clean_package_details "${lAPP_DESC}")
         lAPP_DESC=$(clean_package_versions "${lAPP_DESC}")
 
-        lAPP_MAINT=$(grep "^Author: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_MAINT=$(grep -m1 "^Author: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_MAINT=${lAPP_MAINT/*:\ /}
         lAPP_MAINT=$(clean_package_details "${lAPP_MAINT}")
         lAPP_MAINT=$(clean_package_versions "${lAPP_MAINT}")
@@ -278,25 +278,25 @@ S08_submodule_python_pip_package_mgmt_parser() {
 
       mapfile -t lPIP_SITE_INSTALLED_PACKAGES_ARR < <(find "${lPIP_SITE_DIR}" -name "PKG-INFO" -type f)
       for lPIP_SITE_META_PACKAGE in "${lPIP_SITE_INSTALLED_PACKAGES_ARR[@]}"; do
-        lAPP_NAME=$(grep "^Name: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_NAME=$(grep -m1 "^Name: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_NAME=${lAPP_NAME/*:\ /}
         lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
         [[ -z "${lAPP_NAME}" ]] && continue
 
-        lAPP_VERS=$(grep "^Version: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_VERS=$(grep -m1 "^Version: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_VERS=${lAPP_VERS/*:\ /}
         lAPP_VERS=$(clean_package_details "${lAPP_VERS}")
         lAPP_VERS=$(clean_package_versions "${lAPP_VERS}")
 
-        lAPP_LIC=$(grep "^License: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_LIC=$(grep -m1 "^License: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_LIC=${lAPP_LIC/*:\ /}
 
-        lAPP_DESC=$(grep "^Summary: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_DESC=$(grep -m1 "^Summary: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_DESC=${lAPP_DESC/*:\ /}
         lAPP_DESC=$(clean_package_details "${lAPP_DESC}")
         lAPP_DESC=$(clean_package_versions "${lAPP_DESC}")
 
-        lAPP_MAINT=$(grep "^Author: " "${lPIP_SITE_META_PACKAGE}" || true)
+        lAPP_MAINT=$(grep -m1 "^Author: " "${lPIP_SITE_META_PACKAGE}" || true)
         lAPP_MAINT=${lAPP_MAINT/*:\ /}
         lAPP_MAINT=$(clean_package_details "${lAPP_MAINT}")
         lAPP_MAINT=$(clean_package_versions "${lAPP_MAINT}")
