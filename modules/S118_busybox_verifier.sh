@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description:  After modules s115/s116 was able to identify BusyBox with the version identifier
 #               and the included applets this module checks the possible vulnerabilities
@@ -41,8 +42,10 @@ S118_busybox_verifier() {
   # this usually happens if s09 and s115/116 is disabled
   # This mode is a backup mode
   if [[ "${#lBB_SBOMs_ARR[@]}" -eq 0 ]]; then
-    # first grep is for identification of possible binary files:
-    mapfile -t lBB_BINS_ARR < <(grep -l -a -E "BusyBox" "${LOG_DIR}"/firmware -r 2>/dev/null || true)
+    # first grep is for identification of possible binary files - only the ELF files from P99
+    # are used below, so only grep those (a recursive grep over all extracted files buffers
+    # huge newline-free files as one "line", which can exhaust memory)
+    mapfile -t lBB_BINS_ARR < <(awk -F';' '$8 ~ /ELF/ {print $2}' "${P99_CSV_LOG}" | sort -u | xargs -r -d '\n' grep -l -E -- "BusyBox" 2>/dev/null || true)
 
     for lBB_BIN in "${lBB_BINS_ARR[@]}"; do
       if [[ "${lBB_BIN}" == *".raw" ]]; then
@@ -54,7 +57,7 @@ S118_busybox_verifier() {
       local lVERSION_JSON_CFG="${CONFIG_DIR}"/bin_version_identifiers/busybox.json
       local lVERSION_IDENTIFIER_ARR=()
       local lVERSION_IDENTIFIER=""
-      lBINARY_DATA=$(grep ";${lBB_BIN};.*ELF" "${P99_CSV_LOG}" | head -1 || true)
+      lBINARY_DATA=$(grep -F -- ";${lBB_BIN};" "${P99_CSV_LOG}" | grep "ELF" | head -1 || true)
       if [[ -z ${lBINARY_DATA} ]]; then
         # we have not found our binary as ELF
         continue
@@ -64,9 +67,9 @@ S118_busybox_verifier() {
       mapfile -t lVERSION_IDENTIFIER_ARR < <(jq -r .grep_commands[] "${lVERSION_JSON_CFG}" 2>/dev/null || true)
       for lVERSION_IDENTIFIER in "${lVERSION_IDENTIFIER_ARR[@]}"; do
         lVERSION_IDENTIFIED=$(strings "${lBB_BIN}" | grep -a -E "${lVERSION_IDENTIFIER}" | sort -u | head -1 || true)
+        local lLICENSES_ARR=()
         if [[ -n ${lVERSION_IDENTIFIED} ]]; then
           local lRULE_IDENTIFIER=""
-          local lLICENSES_ARR=()
           local lPRODUCT_NAME_ARR=()
           local lVENDOR_NAME_ARR=()
           local lCSV_REGEX_ARR=()
@@ -121,7 +124,7 @@ S118_busybox_verifier() {
       print_error "[-] S118 - No file detected for ${lBB_BIN} ... testing for further SBOM entries"
       continue
     fi
-    if ! [[ "$(grep "${lBB_BIN}" "${P99_CSV_LOG}" | cut -d ';' -f8 || true)" == *"ELF"* ]]; then
+    if ! [[ "$(grep -F -- "${lBB_BIN}" "${P99_CSV_LOG}" | cut -d ';' -f8 || true)" == *"ELF"* ]]; then
       print_error "[-] No ELF file detected for ${lBB_BIN} ... testing for further SBOM entries"
       continue
     fi
@@ -163,7 +166,7 @@ S118_busybox_verifier() {
 
     if [[ -f "${LOG_PATH_MODULE}/busybox_applets_${lBB_VERSION}.tmp" ]]; then
       mapfile -t BB_VERIFIED_APPLETS < <(sort -u "${LOG_PATH_MODULE}/busybox_applets_${lBB_VERSION}.tmp")
-      rm "${LOG_PATH_MODULE}/busybox_applets_${lBB_VERSION}.tmp" || true
+      rm -- "${LOG_PATH_MODULE}/busybox_applets_${lBB_VERSION}.tmp" || true
     fi
 
     print_output "[*] Create CVE vulnerabilities array for BusyBox version ${ORANGE}:${lBB_VENDOR}:${lBB_PRODUCT}:${lBB_VERSION}${NC} ..." "no_log"
@@ -231,7 +234,7 @@ S118_busybox_verifier() {
   fi
 
   if [[ -d "${LOG_PATH_MODULE}/tmp" ]]; then
-    rm -r "${LOG_PATH_MODULE}/tmp" || true
+    rm -r -- "${LOG_PATH_MODULE}/tmp" || true
   fi
 
   module_end_log "${FUNCNAME[0]}" "${lNEG_LOG}"
@@ -249,7 +252,7 @@ busybox_vuln_testing_threader() {
   local lLOG_FILE_BB_MODULE="${LOG_PATH_MODULE}/tmp/${lCVE}"
 
   if ! [[ -d "${LOG_PATH_MODULE}/tmp" ]]; then
-    mkdir "${LOG_PATH_MODULE}/tmp" 2>/dev/null || true
+    mkdir -- "${LOG_PATH_MODULE}/tmp" 2>/dev/null || true
   fi
 
   lSUMMARY=$(jq -r '.descriptions[]? | select(.lang=="en") | .value' "${NVD_DIR}/${lCVE%-*}/${lCVE:0:11}"*"xx/${lCVE}.json" 2>/dev/null || true)
@@ -258,7 +261,7 @@ busybox_vuln_testing_threader() {
 
   for lBB_APPLET in "${BB_VERIFIED_APPLETS[@]}"; do
     # remove false positives for applet "which"
-    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *"\,\ ${lBB_APPLET}\ "* ]]; then
+    if [[ "${lBB_APPLET}" == "which" ]] && [[ "${lSUMMARY}" == *", ${lBB_APPLET} "* ]]; then
       continue
     fi
     # print_output "[*] Testing applet ${lBB_APPLET} against Summary: ${lSUMMARY}"
@@ -285,12 +288,13 @@ get_busybox_applets_stat() {
 
   # quite often we only have the firmware path without the filesytem area: /bin/busybox
   # This results in another search for our binary
-  mapfile -t lBB_BINS_ARR < <(find "${LOG_DIR}"/firmware -wholename "*${lBB_BIN_}*" -print0 | xargs -r -0 -P 16 -I % sh -c 'file "%" | grep "ELF" | cut -d: -f1' | sort -u || true)
+  # shellcheck disable=SC2016
+  mapfile -t lBB_BINS_ARR < <(find "${LOG_DIR}"/firmware -wholename "*${lBB_BIN_}*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF" | cut -d: -f1' _ | sort -u || true)
   for lBB_BIN_ in "${lBB_BINS_ARR[@]}"; do
     print_output "[*] Extract applet data for BusyBox version ${ORANGE}${lBB_VERSION_}${NC} from binary ${ORANGE}${lBB_BIN_}${NC}"
     mapfile -t lBB_DETECTED_APPLETS_ARR < <(grep -oUaP "\x00\x5b(\x5b)?\x00.*\x00\x00" "${lBB_BIN_}" | strings | sort -u || true)
     for lBB_DETECTED_APPLET in "${lBB_DETECTED_APPLETS_ARR[@]}"; do
-      if grep -E -q "^${lBB_DETECTED_APPLET}$" "${CONFIG_DIR}/busybox_commands.cfg"; then
+      if grep -F -x -q -- "${lBB_DETECTED_APPLET}" "${CONFIG_DIR}/busybox_commands.cfg"; then
         print_output "[*] BusyBox Applet found and identified as real BusyBox applet ... ${ORANGE}${lBB_DETECTED_APPLET}${NC}" "no_log"
         echo "${lBB_DETECTED_APPLET}" >>"${LOG_PATH_MODULE}/busybox_applets_${lBB_VERSION_/*:/}_stat.txt"
         lAPP_CNT=$((lAPP_CNT + 1))
@@ -317,7 +321,7 @@ get_busybox_applets_emu() {
     print_output "[*] Extract applet data for BusyBox version ${ORANGE}${lBB_VERSION_}${NC} from emulation logs" "" "${lBB_FILE}"
     mapfile -t lBB_DETECTED_APPLETS_ARR < <(sed -e '1,/Currently defined functions:/d' "${lBB_FILE}" | grep ", " | tr ',' '\n' | tr -d '[' | tr -d ']' | tr -d "[:blank:]" | tr -s '\n' '\n' | sort -u || true)
     for lBB_DETECTED_APPLET in "${lBB_DETECTED_APPLETS_ARR[@]}"; do
-      if grep -E -q "^${lBB_DETECTED_APPLET}$" "${CONFIG_DIR}/busybox_commands.cfg"; then
+      if grep -F -x -q -- "${lBB_DETECTED_APPLET}" "${CONFIG_DIR}/busybox_commands.cfg"; then
         print_output "[*] BusyBox Applet found and identified as real BusyBox applet ... ${ORANGE}${lBB_DETECTED_APPLET}${NC}" "no_log"
         echo "${lBB_DETECTED_APPLET}" >>"${LOG_PATH_MODULE}/busybox_applets_${lBB_VERSION_/*:/}_emu.txt"
         lAPP_CNT=$((lAPP_CNT + 1))
@@ -376,7 +380,7 @@ get_cve_busybox_data() {
 
     for lCVE_NICE_REPORT in "${CVE_DETAILS_PATH/.csv/_CVE-}"*; do
       cat "${lCVE_NICE_REPORT}" >>"${CVE_DETAILS_PATH/.csv/_nice.txt}"
-      rm "${lCVE_NICE_REPORT}" >/dev/null || true
+      rm -- "${lCVE_NICE_REPORT}" >/dev/null || true
     done
 
     print_output "[+] Extracted ${ORANGE}${lVULN_CNT}${GREEN} vulnerabilities based on BusyBox version only" "" "${CVE_DETAILS_PATH/.csv/_nice.txt}"

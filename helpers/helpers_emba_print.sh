@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Mihai Macarie
 
 # Description:  All functions for colorizing terminal output and handling logging
 
@@ -150,9 +151,9 @@ print_debug() {
 # print_output "asdf" "" "link" -> logs to LOG_FILE and includes a link (REF)
 # print_output "asdf" "other_log_file" "" 0 -> does not log to default LOG_FILE. Logs to screen and to other_log_file
 print_output() {
-  local lOUTPUT="${1:-\n}"
+  local lOUTPUT="${1:-}"
   local lLOG_SETTING="${2:-}"
-  if [[ -n "${lLOG_SETTING}" && -d "$(dirname "${lLOG_SETTING}")" && "${LOG_FILE:-}" != "${lLOG_FILE_MOD:-}" ]]; then
+  if [[ -n "${lLOG_SETTING}" && -d "$(dirname "${lLOG_SETTING}")" && "${LOG_FILE:-}" != "${lLOG_SETTING:-}" ]]; then
     local lLOG_FILE_MOD="${2:-}"
   fi
   # add a link as third argument to add a link marker for web report
@@ -165,9 +166,18 @@ print_output() {
   if [[ "${lTYPE_CHECK}" == "[-]" || "${lTYPE_CHECK}" == "[*]" || "${lTYPE_CHECK}" == "[!]" || "${lTYPE_CHECK}" == "[+]" ]]; then
     local lCOLOR_OUTPUT_STRING=""
     lCOLOR_OUTPUT_STRING="$(color_output "${lOUTPUT}")"
+    # ensure our color_output does not break our REF linking
+    lCOLOR_OUTPUT_STRING="${lCOLOR_OUTPUT_STRING//$'\r'/}"
+    if [[ "${lCOLOR_OUTPUT_STRING}" == *$'\n'"${NC}" ]]; then
+      lCOLOR_OUTPUT_STRING="${lCOLOR_OUTPUT_STRING%$'\n'"${NC}"}${NC}"
+    fi
     safe_echo "${lCOLOR_OUTPUT_STRING}"
     if [[ "${lLOG_SETTING}" == "main" ]]; then
-      safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")" "${MAIN_LOG}"
+      if [[ -z "${lREF_LINK:-}" ]]; then
+        safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")" "${MAIN_LOG}"
+      else
+        safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")\\r\\n$(format_log "[REF] ${lREF_LINK}" 1)" "${MAIN_LOG}"
+      fi
     elif [[ "${lLOG_SETTING}" != "no_log" ]]; then
       if [[ -z "${lREF_LINK:-}" ]]; then
         if [[ "${lDEF_LOG}" -eq 1 ]]; then
@@ -178,10 +188,10 @@ print_output() {
         fi
       else
         if [[ "${lDEF_LOG}" -eq 1 ]]; then
-          safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")""\\r\\n""$(format_log "[REF] ""${lREF_LINK}" 1)" "${LOG_FILE}"
+          safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")\\r\\n$(format_log "[REF] ${lREF_LINK}" 1)" "${LOG_FILE}"
         fi
         if [[ -n "${lLOG_FILE_MOD:-}" ]]; then
-          safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")""\\r\\n""$(format_log "[REF] ""${lREF_LINK}" 1)" "${lLOG_FILE_MOD}"
+          safe_echo "$(format_log "${lCOLOR_OUTPUT_STRING}")\\r\\n$(format_log "[REF] ${lREF_LINK}" 1)" "${lLOG_FILE_MOD}"
         fi
       fi
     fi
@@ -201,10 +211,10 @@ print_output() {
         fi
       else
         if [[ "${lDEF_LOG}" -eq 1 ]]; then
-          safe_echo "$(format_log "${lOUTPUT}")""\\r\\n""$(format_log "[REF] ""${lREF_LINK}" 1)" "${LOG_FILE}"
+          safe_echo "$(format_log "${lOUTPUT}")\\r\\n$(format_log "[REF] ${lREF_LINK}" 1)" "${LOG_FILE}"
         fi
         if [[ -n "${lLOG_FILE_MOD:-}" ]]; then
-          safe_echo "$(format_log "${lOUTPUT}")""\\r\\n""$(format_log "[REF] ""${lREF_LINK}" 1)" "${lLOG_FILE_MOD}"
+          safe_echo "$(format_log "${lOUTPUT}")\\r\\n$(format_log "[REF] ${lREF_LINK}" 1)" "${lLOG_FILE_MOD}"
         fi
       fi
     fi
@@ -348,9 +358,94 @@ write_csv_log_to_path() {
   local lSOURCE_MODULE="${2:-}"
   shift 2
   local lCSV_ITEMS=("$@")
+  local lCSV_LINE=""
+  local lUNSAFE_PATH_CHARS='[;[:cntrl:]"'\''`$|&<>()]'
 
-  # shellcheck disable=SC2005
-  echo "$(printf '%s;%s;' "${lSOURCE_MODULE}" "${lCSV_ITEMS[@]}" && printf '\n')" >>"${lCSV_LOG}" || true
+  # All P99 producers must clean their extracted tree before enumerating files.
+  # Reject a missed caller rather than corrupting the plain line-based CSV.
+  if [[ "${lCSV_LOG}" == "${P99_CSV_LOG:-}" && "${lCSV_ITEMS[0]:-}" =~ ${lUNSAFE_PATH_CHARS} ]]; then
+    print_output "[-] Unclean firmware path passed to P99: ${lCSV_ITEMS[0]}" "no_log"
+    return 1
+  fi
+
+  printf -v lCSV_LINE '%s;%s;' "${lSOURCE_MODULE}" "${lCSV_ITEMS[@]}"
+  printf '%s\n' "${lCSV_LINE}" >>"${lCSV_LOG}" || true
+}
+
+# Universal module log writer - one call for csv and/or json
+# The input is one universal array with "key=value" entries, built like:
+#   local lLOG_ARRAY_OUT=("EMBA module name=S12_binary_protection" "Binary path=${lBINARY}")
+#   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
+# csv:  the values (text after the first "=") are written as one row to LOG_DIR/csv_logs/<module_name>.csv
+#       entries without "=" are written as they are (e.g. an array with the csv header names)
+# json: the key=value entries are written via write_json_module_log_entry -> LOG_DIR/json_logs/<module_name>.json
+# $1: output format - csv, json or both
+# $@: the entries of the universal array
+write_module_log_entry() {
+  local lLOG_FORMAT="${1:-both}"
+  shift || true
+  local lLOG_ITEMS_ARR=("$@")
+  local lCSV_LOG="${LOG_FILE_NAME/\.txt/\.csv}"
+  lCSV_LOG="${CSV_DIR}""/""${lCSV_LOG}"
+
+  if [[ "${lLOG_FORMAT}" != "csv" && "${lLOG_FORMAT}" != "json" && "${lLOG_FORMAT}" != "both" ]]; then
+    print_error "[-] WARNING: Unknown log format ${lLOG_FORMAT} - use csv, json or both"
+    return
+  fi
+  if [[ "${#lLOG_ITEMS_ARR[@]}" -eq 0 ]]; then
+    print_error "[-] WARNING: write_module_log_entry called without log entries"
+    return
+  fi
+
+  if [[ "${lLOG_FORMAT}" != "json" ]]; then
+    # "${arr[@]#*=}" strips the key from every entry #
+    if ! [[ -s "${lCSV_LOG}" ]]; then
+      # "${arr[@]%%=*}" keeps only the key of every entry
+      write_csv_log "${lLOG_ITEMS_ARR[@]%%=*}"
+    fi
+    write_csv_log "${lLOG_ITEMS_ARR[@]#*=}"
+  fi
+  if [[ "${lLOG_FORMAT}" != "csv" ]]; then
+    write_json_module_log_entry "${lLOG_ITEMS_ARR[@]}"
+  fi
+}
+
+# Universal module log writer - one call for csv and/or json
+# The input is one universal array with "key=value" entries, built like:
+#   local lLOG_ARRAY_OUT=("EMBA module name=S12_binary_protection" "Binary path=${lBINARY}")
+#   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
+# csv:  the values (text after the first "=") are written as one row to LOG_DIR/csv_logs/<module_name>.csv
+#       entries without "=" are written as they are (e.g. an array with the csv header names)
+# json: the key=value entries are written via write_json_module_log_entry -> LOG_DIR/json_logs/<module_name>.json
+# $1: output format - csv, json or both
+# $@: the entries of the universal array
+write_module_log_entry() {
+  local lLOG_FORMAT="${1:-both}"
+  shift || true
+  local lLOG_ITEMS_ARR=("$@")
+  local lCSV_LOG="${LOG_FILE_NAME/\.txt/\.csv}"
+  lCSV_LOG="${CSV_DIR}""/""${lCSV_LOG}"
+
+  if [[ "${lLOG_FORMAT}" != "csv" && "${lLOG_FORMAT}" != "json" && "${lLOG_FORMAT}" != "both" ]]; then
+    print_error "[-] WARNING: Unknown log format ${lLOG_FORMAT} - use csv, json or both"
+    return
+  fi
+  if [[ "${#lLOG_ITEMS_ARR[@]}" -eq 0 ]]; then
+    print_error "[-] WARNING: write_module_log_entry called without log entries"
+    return
+  fi
+
+  if [[ "${lLOG_FORMAT}" != "json" ]]; then
+    # "${arr[@]#*=}" strips the key from every entry #
+    if ! [[ -s "${lCSV_LOG}" ]]; then
+      # "${arr[@]%%=*}" keeps only the key of every entry
+      write_csv_log "${lLOG_ITEMS_ARR[@]%%=*}"
+    fi
+    write_csv_log "${lLOG_ITEMS_ARR[@]#*=}"
+  fi
+  if [[ "${lLOG_FORMAT}" != "csv" ]]; then
+    write_json_module_log_entry "${lLOG_ITEMS_ARR[@]}"
+  fi
 }
 
 # Universal module log writer - one call for csv and/or json
@@ -418,14 +513,16 @@ write_json_module_log() {
   fi
 
   local lJSON_LOG="${JSON_DIR}/${LOG_FILE_NAME/\.txt/\.tmp}"
-  local lCOMP_FILE_ID=0
+  local lCOMP_FILE=""
+  local lSEPARATOR=""
 
   echo -n "[" >"${lJSON_LOG}"
-  for lCOMP_FILE_ID in "${!lJSON_TMP_FILES_ARR[@]}"; do
-    local lCOMP_FILE="${lJSON_TMP_FILES_ARR["${lCOMP_FILE_ID}"]}"
+  for lCOMP_FILE in "${lJSON_TMP_FILES_ARR[@]}"; do
     if [[ -s "${lCOMP_FILE}" ]]; then
       if (json_pp <"${lCOMP_FILE}" &>/dev/null); then
+        printf '%s' "${lSEPARATOR}" >>"${lJSON_LOG}"
         cat "${lCOMP_FILE}" >>"${lJSON_LOG}"
+        lSEPARATOR=","
       else
         print_error "[-] WARNING: JSON entry ${lCOMP_FILE} failed to validate with json_pp"
         cat "${lCOMP_FILE}" >>"${LOG_DIR}/emba_error.log"
@@ -435,16 +532,13 @@ write_json_module_log() {
       print_error "[-] WARNING: JSON entry ${lCOMP_FILE} failed to decode"
       continue
     fi
-    if [[ $((lCOMP_FILE_ID + 1)) -lt "${#lJSON_TMP_FILES_ARR[@]}" ]]; then
-      echo -n "," >>"${lJSON_LOG}"
-    fi
   done
   echo -n "]" >>"${lJSON_LOG}"
 
   # as our json is not beautiful we remove all \n and further formatting should be done via jq
   tr -d '\n' <"${lJSON_LOG}" >"${lJSON_LOG/\.tmp/\.json}"
   find "${LOG_PATH_MODULE}" -maxdepth 1 -type f -name "JSON_tmp_*.json" -delete || true
-  rm "${lJSON_LOG}" || true
+  rm -- "${lJSON_LOG}" || true
 }
 
 # write_pid_log is a functions used for debugging
@@ -465,13 +559,13 @@ write_pid_log() {
   fi
 
   # shellcheck disable=SC2153
-  echo "${lLOG_MESSAGE}" >>"${TMP_DIR}"/"${PID_LOG_FILE}" || true
+  echo "${lLOG_MESSAGE}" >>"${TMP_DIR}/${PID_LOG_FILE}" || true
 }
 
 write_link() {
-  if [[ ${HTML} -eq 1 ]]; then
+  if [[ "${HTML}" -eq 1 ]]; then
     local lLINK="${1:-}"
-    lLINK="$(format_log "[REF] ""${lLINK}" 1)"
+    lLINK="$(format_log "[REF] ${lLINK}" 1)"
     local lLOG_FILE_ALT="${2:-}"
     if [[ "${lLOG_FILE_ALT}" != "no_log" ]] && [[ "${lLOG_FILE_ALT}" != "main" ]]; then
       if [[ -f "${lLOG_FILE_ALT}" ]]; then
@@ -479,6 +573,8 @@ write_link() {
       else
         echo -e "${lLINK}" | tee -a "${LOG_FILE}" >/dev/null
       fi
+    elif [[ "${lLOG_FILE_ALT}" != "no_log" ]] && [[ "${lLOG_FILE_ALT}" == "main" ]]; then
+      echo -e "${lLINK}" | tee -a "${MAIN_LOG}" >/dev/null
     fi
   fi
 }
@@ -494,7 +590,7 @@ copy_and_link_file() {
   local lLOG_FILE="${3:-}"
 
   if ! [[ -d "$(dirname "${lDST_FILE}")" ]]; then
-    mkdir -p "$(dirname "${lDST_FILE}")" || true
+    mkdir -p -- "$(dirname "${lDST_FILE}")" || true
   fi
   # we only copy if the lDST_FILE is not already there
   if ! [[ -f "${lDST_FILE}" ]]; then
@@ -510,7 +606,7 @@ copy_and_link_file() {
 }
 
 write_anchor() {
-  if [[ ${HTML} -eq 1 ]]; then
+  if [[ "${HTML}" -eq 1 ]]; then
     local lANCHOR="${1:-}"
     lANCHOR="$(format_log "[ANC] ""${lANCHOR}" 1)"
     local lLOG_FILE_ALT="${2:-}"
@@ -683,7 +779,7 @@ format_log() {
   local lLOG_STRING="${1:-}"
   # remove log formatting, even if EMBA is set to format it (for [REF] markers used)
   local lOVERWRITE_SETTING="${2:-}"
-  if [[ ${FORMAT_LOG} -eq 0 ]] || [[ ${lOVERWRITE_SETTING} -eq 1 ]]; then
+  if [[ "${FORMAT_LOG}" -eq 0 ]] || [[ "${lOVERWRITE_SETTING}" -eq 1 ]]; then
     echo "${lLOG_STRING}" | sed -r "s/\\\033\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]//g" |
       sed -r "s/\\\x1B\[([0-9]{1,2}(;[0-9]{1,2})?)?[m|K]//g" |
       sed -r "s/\[([0-9]{1,2}(;[0-9]{1,2}(;[0-9]{1,2})?)?)?[m|K]//g" |
@@ -705,60 +801,6 @@ format_grep_log() {
 
 add_info_grep_log() {
   echo "${MODULE_NUMBER}""${GREP_LOG_DELIMITER}""${SUB_MODULE_COUNT}""${GREP_LOG_DELIMITER}"
-}
-
-print_help() {
-  ## help and command line parsing
-
-  echo -e "\\n""${CYAN}""USAGE""${NC}"
-  echo -e "\\nTest firmware"
-  echo -e "${CYAN}""-l [~/path]""${NC}""       Log path"
-  echo -e "${CYAN}""-f [~/path]""${NC}""       Firmware path"
-  echo -e "${CYAN}""-m [MODULE_NO.]""${NC}""   Test only with set modules [e.g. -m p05 -m s10 ... or -m p to run all p modules]"
-  echo -e "                                    (multiple usage possible, case insensitive)"
-  echo -e "${CYAN}""-p [PROFILE]""${NC}""      EMBA starts with a pre-defined profile (stored in ./scan-profiles)"
-  # Threading is now only available via profile parameter. In default mode EMBA is running in threading mode
-  #  echo -e "${CYAN}""-t""${NC}""                Activate multi threading (destroys regular console output)"
-  echo -e "${CYAN}""-P""${NC}""                Overwrite auto MAX_MODS (maximum modules in parallel) configuration"
-  echo -e "${CYAN}""-T""${NC}""                Overwrite auto MAX_MOD_THREADS (maximum threads per module) configuration"
-  echo -e "\\nDeveloper options"
-  echo -e "${CYAN}""-D""${NC}""                Developer mode - EMBA runs on the host without container protection (deprecated)"
-  echo -e "${CYAN}""-S""${NC}""                STRICT mode - developer option to improve code quality (not enabled by default)"
-  #  echo -e "${CYAN}""-i""${NC}""                EMBA internally used for container identification (do not use it as cli parameter)"
-  echo -e "${CYAN}""-y""${NC}""                Overwrite log directory automaticially, even if it is not empty"
-  echo -e "\\nSystem check"
-  echo -e "${CYAN}""-d [1/2]""${NC}""          Only checks dependencies (1 - on host and in container, 2 - only container)"
-  echo -e "${CYAN}""-F""${NC}""                Checks dependencies but ignore errors"
-  echo -e "${CYAN}""-U""${NC}""                Check and apply available updates and exit"
-  echo -e "${CYAN}""-V""${NC}""                Show EMBA version"
-  echo -e "\\nSpecial tests"
-  echo -e "${CYAN}""-k [~/config]""${NC}""     Kernel config path"
-  echo -e "${CYAN}""-C [container id]""${NC}"" Extract and analyze a local docker container via container id"
-  echo -e "${CYAN}""-r""${NC}""                Remove temporary firmware directory after testing"
-  echo -e "${CYAN}""-b""${NC}""                Just print a random banner and exit"
-  echo -e "${CYAN}""-o [~/path]""${NC}""       2nd Firmware path to diff against the main firmware file - diff mode only (no other firmware analysis)"
-  echo -e "${CYAN}""-c""${NC}""                Enable extended binary analysis"
-  echo -e "${CYAN}""-E""${NC}""                Enables automated qemu user emulation tests (WARNING this module could harm your host!)"
-  echo -e "${CYAN}""-Q""${NC}""                Enables automated qemu system emulation tests (WARNING this module could harm your host!)"
-  echo -e "${CYAN}""-q""${NC}""                Disables the deep-extractor module"
-  echo -e "${CYAN}""-R""${NC}""                Rescans existing SBOM (-l required) and generates a new VEX JSON"
-  echo -e "${CYAN}""-a [MIPS]""${NC}""         Architecture of the linux firmware [MIPS, ARM, x86, x64, PPC] (usually not needed)"
-  echo -e "${CYAN}""-A [MIPS]""${NC}""         Force Architecture of the linux firmware [MIPS, ARM, x86, x64, PPC] (disable architecture check - usually not needed)"
-  echo -e "${CYAN}""-e [./path]""${NC}""       Exclude paths from testing (multiple usage possible - usually not needed)"
-  echo -e "\\nReporter options"
-  echo -e "${CYAN}""-W""${NC}""                Activates web report creation in log path (overwrites -z)"
-  echo -e "${CYAN}""-g""${NC}""                Create grep-able log file in [log_path]/fw_grep.log"
-  #  echo -e "                  Schematic: MESSAGE_TYPE;MODULE_NUMBER;SUB_MODULE_NUMBER;MESSAGE"
-  echo -e "${CYAN}""-s""${NC}""                Prints only relative paths"
-  echo -e "${CYAN}""-z""${NC}""                Adds ANSI color codes to log"
-  echo -e "\\nFirmware details"
-  echo -e "${CYAN}""-X [version]""${NC}""      Firmware version (versions aka 1.2.3-a:b only)"
-  echo -e "${CYAN}""-Y [vendor]""${NC}""       Firmware vendor (alphanumerical values only)"
-  echo -e "${CYAN}""-Z [device]""${NC}""       Device (alphanumerical values only)"
-  echo -e "${CYAN}""-N [notes]""${NC}""        Testing notes (alphanumerical values only)"
-  echo -e "\\nHelp"
-  echo -e "${CYAN}""-h""${NC}""                Prints this help message"
-
 }
 
 print_firmware_info() {
@@ -842,7 +884,7 @@ module_start_log() {
     mv "${LOG_PATH_MODULE}" "${OLD_LOG_DIR}" || true
   fi
   if ! [[ -d "${LOG_PATH_MODULE}" ]]; then
-    mkdir "${LOG_PATH_MODULE}" || true
+    mkdir -- "${LOG_PATH_MODULE}" || true
   fi
 }
 
@@ -900,7 +942,7 @@ module_end_log() {
   if [[ -v LOG_PATH_MODULE ]]; then
     if [[ -d "${LOG_PATH_MODULE}" ]]; then
       if [[ -z "$(find "${LOG_PATH_MODULE}" -type f -print -quit)" ]]; then
-        rm -r "${LOG_PATH_MODULE}"
+        rm -r -- "${LOG_PATH_MODULE}"
       fi
     fi
   fi
@@ -910,14 +952,19 @@ module_end_log() {
   lCSV_LOG="${LOG_FILE/\.txt/\.csv}"
   if [[ -f "${lCSV_LOG}" ]]; then
     if [[ $(wc -l "${lCSV_LOG}" | awk '{print $1}') -lt 2 ]]; then
-      rm "${lCSV_LOG}"
+      rm -- "${lCSV_LOG}"
     fi
   fi
 
   if [[ "${DISABLE_NOTIFICATIONS}" -eq 0 ]]; then
     write_notification "Module ${lMODULE_MAIN_NAME} finished"
   fi
-  print_output "[*] $(print_date) - ${lMODULE_MAIN_NAME} finished" "main"
+  if [[ "${HTML}" -eq 1 ]]; then
+    # Todo: While we add the link marker here it is not further processed from the HTML report generator
+    print_output "[*] $(print_date) - ${lMODULE_MAIN_NAME} finished" "main" "${lMODULE_MAIN_NAME//_*/}"
+  else
+    print_output "[*] $(print_date) - ${lMODULE_MAIN_NAME} finished" "main"
+  fi
 }
 
 strip_color_codes() {
@@ -1042,7 +1089,7 @@ write_csv_AI_tmp() {
 }
 
 write_anchor_AI() {
-  if [[ ${HTML} -eq 1 ]]; then
+  if [[ "${HTML}" -eq 1 ]]; then
     local lLINK="${1:-}"
     lLINK="$(format_log "[ASK_AI] ""${lLINK}" 1)"
     local lLOG_FILE_ALT="${2:-}"
@@ -1108,4 +1155,42 @@ show_runtime() {
 print_date() {
   local LANG=""
   LANG=en date
+}
+
+sanitize_kernel_config() {
+  local lINPUT_CONFIG="${1:-}"
+  local lOUTPUT_CONFIG="${2:-}"
+
+  if ! [[ -f "${lINPUT_CONFIG}" ]]; then
+    print_output "[-] Invalid config file for sanitization: ${lINPUT_CONFIG}" "no_log"
+    return 1
+  fi
+
+  # Remove lines containing dangerous shell constructs
+  # Pattern matches: $(...), ${...}, `...`
+  # shellcheck disable=SC2016
+  grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
+  local lGREP_EXIT=$?
+  [[ ${lGREP_EXIT} -eq 0 || ${lGREP_EXIT} -eq 1 ]] || return 1
+
+  local lORIGINAL_LINES=""
+  local lSANITIZED_LINES=""
+  lORIGINAL_LINES="$(wc -l <"${lINPUT_CONFIG}")"
+  lSANITIZED_LINES="$(wc -l <"${lOUTPUT_CONFIG}")"
+
+  if [[ "${lORIGINAL_LINES}" -ne "${lSANITIZED_LINES}" ]]; then
+    local lREMOVED=""
+    lREMOVED="$((lORIGINAL_LINES - lSANITIZED_LINES))"
+    print_output "[!] Removed ${lREMOVED} lines with potential shell injection from kernel config" "no_log"
+  fi
+}
+
+sanitize_shell_input() {
+  local lINPUT="${1:-}"
+  local lADDITIONAL_WHITE_LIST_CHARACTERS="${2:-}"
+
+  # Remove all dangerous shell metacharacters and non-printable characters
+  # Allow: alphanumeric, underscore, hyphen, dot, colon, slash only
+  # Use tr to filter entire input stream including newlines
+  printf '%s' "${lINPUT}" | tr -cd "a-zA-Z0-9_./:${lADDITIONAL_WHITE_LIST_CHARACTERS}-"
 }

@@ -6,6 +6,9 @@
    "licenses": [
       "MIT"
    ],
+   "links": [
+      "https://libexpat.github.io/"
+   ],
    "grep_commands": [
       "expat_[0-9]\\.[0-9]+\\.[0-9]+$"
    ],

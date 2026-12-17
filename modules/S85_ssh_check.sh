@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description:  Looks for ssh-related files and checks squid configuration.
 #               Checks for the XZ backdoor documented as CVE-2024-3094
@@ -25,6 +26,8 @@ S85_ssh_check() {
   export SSH_VUL_CNT=0
   export SQUID_VUL_CNT=0
   local lNEG_LOG=0
+
+  write_csv_log "finding" "file" "detail"
 
   search_ssh_files
   check_lzma_backdoor
@@ -55,7 +58,8 @@ check_lzma_backdoor() {
   local lOUTPUT="The xz release tarballs from version 5.6.0 in late February and version 5.6.1 on Mach the 9th contain malicious code."
   local lCHECK=0
 
-  mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -I % sh -c 'file "%" | grep "ELF"' || true)
+  # shellcheck disable=SC2016
+  mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lSSH_FILE in "${lSSH_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lSSH_FILE/:*/}${NC}:" "no_log"
 
@@ -68,6 +72,7 @@ check_lzma_backdoor() {
         print_output "${lOUTPUT}"
         print_output "[+] Found ${ORANGE}${lLZMA_SSHD_ENTRY}${GREEN} with affected version in ${ORANGE}${lSSH_FILE/:*/}${GREEN}."
         write_link "https://www.cisa.gov/news-events/alerts/2024/03/29/reported-supply-chain-compromise-affecting-xz-utils-data-compression-library-cve-2024-3094"
+        write_csv_log "xz/lzma backdoor" "${lSSH_FILE/:*/}" "CVE-2024-3094 (${lLZMA_SSHD_ENTRY})"
         ((SSH_VUL_CNT += 1))
         lCHECK=1
       else
@@ -77,20 +82,23 @@ check_lzma_backdoor() {
   done
 
   # letz find the library directly in the system:
-  mapfile -t lLZMA_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*liblzma.so.5*" -print0 | xargs -r -0 -P 16 -I % sh -c 'file "%" | grep "ELF"' || true)
+  # shellcheck disable=SC2016
+  mapfile -t lLZMA_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*liblzma.so.5*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lLZMA_FILE in "${lLZMA_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lLZMA_FILE/:*/}${NC}:" "no_log"
     if [[ "${lLZMA_FILE/:*/}" == *"5.6.0"* ]] || [[ "${lLZMA_FILE/:*/}" == *"5.6.1"* ]]; then
       print_output "${lOUTPUT}"
       print_output "[+] Found ${ORANGE}${lLZMA_FILE/:*/}${GREEN} with affected version."
       write_link "https://www.cisa.gov/news-events/alerts/2024/03/29/reported-supply-chain-compromise-affecting-xz-utils-data-compression-library-cve-2024-3094"
+      write_csv_log "xz/lzma backdoor" "${lLZMA_FILE/:*/}" "CVE-2024-3094"
       ((SSH_VUL_CNT += 1))
       lCHECK=1
     fi
   done
 
   # check for the xz binary in the vulnerable version
-  mapfile -t lXZ_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "xz" -print0 | xargs -r -0 -P 16 -I % sh -c 'file "%" | grep "ELF"' || true)
+  # shellcheck disable=SC2016
+  mapfile -t lXZ_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "xz" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
   for lXZ_FILE in "${lXZ_FILES_ARR[@]}"; do
     print_output "[*] Testing ${ORANGE}${lXZ_FILE/:*/}${NC}:" "no_log"
     lXZ_V_OUT=$(strings "${lXZ_FILE/:*/}" | grep "5\.6\.[01]" || true)
@@ -98,7 +106,8 @@ check_lzma_backdoor() {
       print_output "${lOUTPUT}"
       print_output "[+] Found ${ORANGE}${lXZ_FILE/:*/}${GREEN} with affected version."
       write_link "https://www.cisa.gov/news-events/alerts/2024/03/29/reported-supply-chain-compromise-affecting-xz-utils-data-compression-library-cve-2024-3094"
-      strings "${lXZ_FILE}" | grep -q "5\.6\.[01]" | tee -a "${LOG_FILE}" || true
+      strings "${lXZ_FILE/:*/}" | grep -q "5\.6\.[01]" | tee -a "${LOG_FILE}" || true
+      write_csv_log "xz/lzma backdoor" "${lXZ_FILE/:*/}" "CVE-2024-3094 (${lXZ_V_OUT})"
       ((SSH_VUL_CNT += 1))
       lCHECK=1
     fi
@@ -134,6 +143,7 @@ search_ssh_files() {
                 # print finding title as EMBA finding:
                 if [[ "${lS_ISSUE}" =~ ^\([0-9+]\)\ \[[A-Z]+\]\  ]]; then
                   print_output "[+] ${lS_ISSUE}"
+                  write_csv_log "sshd config issue" "${lSSH_FILE}" "${lS_ISSUE//[[:space:]]/ }"
                   ((SSH_VUL_CNT += 1))
                 # print everything else (except RESULTS and done) as usual output
                 elif ! [[ "${lS_ISSUE}" == *RESULTS* || "${lS_ISSUE}" == *done* ]]; then
@@ -146,6 +156,7 @@ search_ssh_files() {
             done
           elif [[ "$(basename "${lSSH_FILE}")" == *"authorized_key"* ]]; then
             print_output "[+] Warning: Possible ${ORANGE}authorized_key${GREEN} backdoor detected: ${ORANGE}${lSSH_FILE}${NC}"
+            write_csv_log "authorized_key backdoor" "${lSSH_FILE}" "Possible Backdoor"
             ((SSH_VUL_CNT += 1))
           fi
         fi
@@ -162,38 +173,45 @@ check_squid() {
   sub_module_title "Check squid"
   local lSQUID_FILE=""
   local lCHECK=0
+  local lCONF_FOUND=0
   local lSQUID_E=""
   local lSQUID_PATHS_ARR=()
 
   while read -r lSQUID_FILE; do
     lSQUID_FILE=$(cut -d ';' -f2 <<<"${lSQUID_FILE}") # field 2
     print_output "[+] Found possible squid executable: ""${ORANGE}$(print_path "${lSQUID_FILE/;*/}")${NC}"
+    write_csv_log "Squid executable" "${lSQUID_FILE}" "NA"
     ((SQUID_VUL_CNT += 1))
   done < <(grep "squid" "${P99_CSV_LOG}" | grep ";ELF" || true)
-  [[ ${SQUID_VUL_CNT} -eq 0 ]] && print_output "[-] No possible squid executable found"
+  [[ "${SQUID_VUL_CNT}" -eq 0 ]] && print_output "[-] No possible squid executable found"
 
-  local lSQUID_DAEMON_CONFIG_LOCS_ARR=("/ETC_PATHS" "/ETC_PATHS/squid" "/ETC_PATHS/squid3" "/usr/local/etc/squid" "/usr/local/squid/etc")
+  # /usr/local/etc and /usr/local/squid/etc are part of ETC_PATHS
+  local lSQUID_DAEMON_CONFIG_LOCS_ARR=("/ETC_PATHS" "/ETC_PATHS/squid" "/ETC_PATHS/squid3")
   mapfile -t lSQUID_PATHS_ARR < <(mod_path_array "${lSQUID_DAEMON_CONFIG_LOCS_ARR[@]}")
   if [[ "${lSQUID_PATHS_ARR[0]-}" == "C_N_F" ]]; then
     print_output "[!] Config not found"
   elif [[ "${#lSQUID_PATHS_ARR[@]}" -ne 0 ]]; then
     for lSQUID_E in "${lSQUID_PATHS_ARR[@]}"; do
+      lCHECK=0
       if [[ -f "${lSQUID_E}""/squid.conf" ]]; then
         lCHECK=1
         print_output "[+] Found squid config: ""${ORANGE}$(print_path "${lSQUID_E}")${NC}"
+        write_csv_log "Squid config" "${lSQUID_E}/squid.conf" "NA"
         ((SQUID_VUL_CNT += 1))
       elif [[ -f "${lSQUID_E}""/squid3.conf" ]]; then
         lCHECK=1
         print_output "[+] Found squid config: ""${ORANGE}$(print_path "${lSQUID_E}")${NC}"
+        write_csv_log "Squid config" "${lSQUID_E}/squid3.conf" "NA"
         ((SQUID_VUL_CNT += 1))
       fi
       if [[ ${lCHECK} -eq 1 ]]; then
+        lCONF_FOUND=1
         print_output "[*] Check external access control list type:"
-        print_output "$(indent "$(grep "^external_acl_type" "${lSQUID_E}")")"
+        print_output "$(indent "$(grep -r "^external_acl_type" "${lSQUID_E}" || true)")"
         print_output "[*] Check access control list:"
-        print_output "$(indent "$(grep "^acl" "${lSQUID_E}" | sed 's/ /!space!/g')")"
+        print_output "$(indent "$(grep -r "^acl" "${lSQUID_E}" | sed 's/ /!space!/g' || true)")"
       fi
     done
   fi
-  if [[ ${lCHECK} -eq 0 ]]; then print_output "[-] No squid configuration found."; fi
+  if [[ ${lCONF_FOUND} -eq 0 ]]; then print_output "[-] No squid configuration found."; fi
 }

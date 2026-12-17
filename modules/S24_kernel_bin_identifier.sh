@@ -38,7 +38,7 @@ S24_kernel_bin_identifier() {
   local lWAIT_PIDS_S24_main=()
   # just in case s09 has not already created the strings output directory
   if ! [[ -d "${S09_LOG_DIR}"/strings_bins/ ]]; then
-    mkdir -p "${S09_LOG_DIR}"/strings_bins/ 2>/dev/null
+    mkdir -p -- "${S09_LOG_DIR}"/strings_bins/ 2>/dev/null
   fi
 
   while read -r lBINARY_ENTRY; do
@@ -50,17 +50,20 @@ S24_kernel_bin_identifier() {
 
   wait_for_pid "${lWAIT_PIDS_S24_main[@]}"
   # shellcheck disable=SC2153
-  find "${LOG_PATH_MODULE}" -name "threading_*.tmp" -exec cat {} \; | tee -a "${LOG_FILE}"
+  find "${LOG_PATH_MODULE}" -name "threading_*.tmp" -exec cat {} + | tee -a "${LOG_FILE}"
   if [[ -f "${S24_CSV_LOG}" ]]; then
     if [[ $(wc -l <"${S24_CSV_LOG}") -gt 1 ]]; then
       lNEG_LOG=$(wc -l <"${S24_CSV_LOG}" 2>/dev/null || echo 0)
     else
-      rm "${S24_CSV_LOG}"
+      rm -- "${S24_CSV_LOG:?S24_CSV_LOG is unset or empty}"
     fi
   fi
   if [[ -n "$(find "${LOG_PATH_MODULE}" -name "threading_*.tmp" -print -quit)" ]]; then
     lNEG_LOG=$((lNEG_LOG + 1))
   fi
+
+  # final cleanup
+  rm -f -- "${TMP_DIR}"/ikconfig* 2>/dev/null
 
   module_end_log "${FUNCNAME[0]}" "${lNEG_LOG}"
 }
@@ -98,7 +101,7 @@ binary_kernel_check_threader() {
   # files now. We use the same destination directory as for s09.
   lSTRINGS_OUTPUT="${S09_LOG_DIR}"/strings_bins/strings_"${lMD5_SUM}"_"${lBIN_NAME_REAL}".txt
   if ! [[ -d "${S09_LOG_DIR}/strings_bins" ]]; then
-    mkdir -p "${S09_LOG_DIR}/strings_bins"
+    mkdir -p -- "${S09_LOG_DIR}/strings_bins"
   fi
   if ! [[ -f "${lSTRINGS_OUTPUT}" ]]; then
     strings "${lFILE_PATH}" | uniq >"${lSTRINGS_OUTPUT}" || true
@@ -227,7 +230,7 @@ binary_kernel_check_threader() {
 
         local lCFG_CNT=0
         if [[ -f "${lKCONFIG_EXTRACTED}" ]]; then
-          lCFG_CNT=$(grep -c CONFIG_ "${lKCONFIG_EXTRACTED}")
+          lCFG_CNT=$(grep -c CONFIG_ "${lKCONFIG_EXTRACTED}" || true)
         fi
         # double check we really have a Kernel config extracted
         if [[ -f "${lKCONFIG_EXTRACTED}" ]] && [[ "${lCFG_CNT}" -gt 50 ]]; then
@@ -310,10 +313,12 @@ extract_kconfig() {
   export CF2='0123456789'
 
   # Prepare temp files:
-  export TMP1="${TMP_DIR}"/ikconfig$$.1
-  export TMP2="${TMP_DIR}"/ikconfig$$.2
+  export TMP1=""
+  TMP1=$(mktemp "${TMP_DIR}/ikconfig$$.1.XXXXX")
+  export TMP2=""
+  TMP2=$(mktemp "${TMP_DIR}/ikconfig$$.2.XXXXX")
   # shellcheck disable=SC2064
-  trap "rm -f ${TMP1} ${TMP2}" 0
+  trap 'rm -f -- "${TMP1}" "${TMP2}"' 0
 
   # Initial attempt for uncompressed images or objects:
   dump_config "${IMG}" "${lLOG_FILE}"
@@ -382,7 +387,7 @@ dump_config() {
 
 try_decompress() {
   # Source: https://raw.githubusercontent.com/torvalds/linux/master/scripts/extract-ikconfig
-  local lLOG_FILE="${1:-}"
+  local lLOG_FILE="${4:-}"
 
   export POS=""
   for POS in $(tr "$1\n$2" "\n$2=" <"${IMG}" | grep -abo "^$2"); do

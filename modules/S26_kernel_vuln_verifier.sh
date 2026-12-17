@@ -52,6 +52,8 @@ S26_kernel_vuln_verifier() {
   # extract kernel version
   get_kernel_version_csv_data_s24 "${S24_CSV_LOG}"
 
+  write_csv_log "CVE" "CVSS" "kernel version" "vulnerable path" "verification method"
+
   local lKERNEL_DATA=""
   local lKERNEL_ELF_EMBA_ARR=()
   local lALL_KVULNS_ARR=()
@@ -145,12 +147,12 @@ S26_kernel_vuln_verifier() {
 
     if ! [[ -f "${KERNEL_ELF_PATH}" ]]; then
       print_output "[-] Warning: Kernel ELF file not found"
-      module_end_log "${FUNCNAME[0]}" "${NEG_LOG}"
+      module_end_log "${FUNCNAME[0]}" 0
       continue
     fi
     if ! [[ -v lK_VERSION ]]; then
       print_output "[-] Missing kernel version .. exit now"
-      module_end_log "${FUNCNAME[0]}" "${NEG_LOG}"
+      module_end_log "${FUNCNAME[0]}" 0
       continue
     fi
 
@@ -166,6 +168,9 @@ S26_kernel_vuln_verifier() {
 
     if [[ -f "${KERNEL_ELF_PATH}" ]]; then
       extract_kernel_arch "${KERNEL_ELF_PATH}"
+    fi
+    if [[ "${ORIG_K_ARCH}" == "NA" ]]; then
+      print_output "[-] No valid kernel architecture identified for kernel ${lK_VERSION}"
     fi
 
     if [[ "${lK_VERSION}" == *".0" ]]; then
@@ -203,7 +208,7 @@ S26_kernel_vuln_verifier() {
     write_link "${LOG_DIR}/kernel_downloader.log"
 
     lKERNEL_DIR="${LOG_PATH_MODULE}/linux-${lK_VERSION_KORG}"
-    [[ -d "${lKERNEL_DIR}" ]] && rm -rf "${lKERNEL_DIR}"
+    [[ -d "${lKERNEL_DIR}" ]] && rm -rf -- "${lKERNEL_DIR:?lKERNEL_DIR is unset or empty}"
     if ! [[ -d "${lKERNEL_DIR}" ]] && [[ "$(file "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz")" == *"gzip compressed data"* ]]; then
       print_output "[*] Kernel version ${ORANGE}${lK_VERSION}${NC} extraction ... "
       tar -xzf "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz" -C "${LOG_PATH_MODULE}"
@@ -258,7 +263,7 @@ S26_kernel_vuln_verifier() {
     if [[ -d "${LOG_DIR}/firmware" ]]; then
       print_output "[*] Identify kernel modules and extract binary symbols ..." "no_log"
       # shellcheck disable=SC2016
-      find "${LOG_DIR}/firmware" -name "*.ko" -print0 | xargs -r -0 -P 16 -I % sh -c 'readelf -W -a "%" | grep FUNC | sed "s/.*FUNC//" | awk "{print $4}" | sed "s/\[\.\.\.\]//"' >>"${LOG_PATH_MODULE}"/symbols.txt || true
+      find "${LOG_DIR}/firmware" -name "*.ko" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'readelf -W -a -- "$1" | grep FUNC | sed "s/.*FUNC//" | awk "{print \$4}" | sed "s/\[\.\.\.\]//"' _ >>"${LOG_PATH_MODULE}"/symbols.txt || true
     fi
 
     uniq "${LOG_PATH_MODULE}"/symbols.txt >"${LOG_PATH_MODULE}"/symbols_uniq.txt
@@ -280,6 +285,7 @@ S26_kernel_vuln_verifier() {
     print_ln
 
     local lVULN=""
+    local lWAIT_PIDS_S26_ARR_MAIN=()
     for lVULN in "${lALL_KVULNS_ARR[@]}"; do
       vuln_checker_threader "${lVULN}" &
       local lTMP_PID="$!"
@@ -361,6 +367,7 @@ vuln_checker_threader() {
 
   # print_output "[*] VULN data: ${lVULN}" "no_log"
   lCVE=$(cut -d ',' -f4 <<<"${lVULN}") # field 4
+  lCVE="$(sanitize_shell_input "${lCVE}")"
   if ! [[ "${lCVE}" == "CVE-"* ]]; then
     print_output "[-] No CVE identifier extracted for ${lVULN} ..."
     return
@@ -370,8 +377,10 @@ vuln_checker_threader() {
   write_log "${lOUTx}" "${LOG_PATH_MODULE}/kernel_verification_${lK_VERSION}_detailed.log"
 
   lCVSS3="$(cut -d ',' -f6 <<<"${lVULN}")" # field 6
+  lCVSS3="$(sanitize_shell_input "${lCVSS3}")"
   # lSUMMARY="$(echo "${lVULN}" | cut -d: -f6-)"
   lSUMMARY=$(jq -r '.descriptions[]? | select(.lang=="en") | .value' "${NVD_DIR}/${lCVE%-*}/${lCVE:0:11}"*"xx/${lCVE}.json" 2>/dev/null || true)
+  lSUMMARY="$(sanitize_shell_input "${lSUMMARY}" " ")"
 
   # print_output "$(indent "CVSSv3: ${ORANGE}${lCVSS3}${NC} / Summary: ${ORANGE}${lSUMMARY}${NC}")"
 
@@ -484,6 +493,10 @@ extract_kernel_arch() {
   if [[ "${ORIG_K_ARCH}" == *"Intel"* ]]; then
     ORIG_K_ARCH="x86"
   fi
+  if [[ "${ORIG_K_ARCH}" == *"data"* ]]; then
+    ORIG_K_ARCH="NA"
+    return
+  fi
 
   ORIG_K_ARCH="${ORIG_K_ARCH,,}"
   ORIG_K_ARCH="${ORIG_K_ARCH//\ /}"
@@ -500,6 +513,7 @@ symbol_verifier() {
   local lCHUNK_FILE=""
 
   for lCHUNK_FILE in "${LOG_PATH_MODULE}"/symbols_uniq.split.*; do
+    lCHUNK_FILE="$(sanitize_shell_input "${lCHUNK_FILE}")"
     # echo "testing chunk file $lCHUNK_FILE"
     if grep -q -f "${lCHUNK_FILE}" "${lKERNEL_DIR}/${lK_PATH}"; then
       # echo "verified chunk file $lCHUNK_FILE"
@@ -507,6 +521,7 @@ symbol_verifier() {
       print_output "${lOUTx}"
       write_log "${lOUTx}" "${LOG_PATH_MODULE}/kernel_verification_${lK_VERSION}_detailed.log"
       echo "${lCVE} (${lCVSS}) - ${lK_VERSION} - exported symbol verified - ${lK_PATH}" >>"${LOG_PATH_MODULE}""/${lCVE}_symbol_verified.txt"
+      write_csv_log "${lCVE}" "${lCVSS}" "${lK_VERSION}" "${lK_PATH}" "exported symbol"
       lVULN_FOUND=1
       break
     fi
@@ -517,6 +532,7 @@ symbol_verifier() {
   [[ "${lVULN_FOUND}" -eq 1 ]] && return
 
   for lCHUNK_FILE in "${LOG_PATH_MODULE}"/symbols_uniq.split_gpl.*; do
+    lCHUNK_FILE="$(sanitize_shell_input "${lCHUNK_FILE}")"
     # echo "testing chunk file $lCHUNK_FILE"
     if grep -q -f "${lCHUNK_FILE}" "${lKERNEL_DIR}/${lK_PATH}"; then
       # print_output "[*] verified chunk file $lCHUNK_FILE (GPL)"
@@ -524,6 +540,7 @@ symbol_verifier() {
       print_output "${lOUTx}"
       write_log "${lOUTx}" "${LOG_PATH_MODULE}/kernel_verification_${lK_VERSION}_detailed.log"
       echo "${lCVE} (${lCVSS}) - ${lK_VERSION} - exported symbol verified (gpl) - ${lK_PATH}" >>"${LOG_PATH_MODULE}""/${lCVE}_symbol_verified.txt"
+      write_csv_log "${lCVE}" "${lCVSS}" "${lK_VERSION}" "${lK_PATH}" "exported symbol (GPL)"
       lVULN_FOUND=1
       break
     fi
@@ -542,6 +559,7 @@ compile_verifier() {
   if grep -q "${lK_PATH}" "${LOG_PATH_MODULE}"/kernel-compile-files_verified.log; then
     print_output "[+] ${ORANGE}${lCVE}${GREEN} (${ORANGE}${lCVSS}${GREEN}) - ${ORANGE}${lK_PATH}${GREEN} verified - compiled path${NC}"
     echo "${lCVE} (${lCVSS}) - ${lK_VERSION} - compiled path verified - ${lK_PATH}" >>"${LOG_PATH_MODULE}""/${lCVE}_compiled_verified.txt"
+    write_csv_log "${lCVE}" "${lCVSS}" "${lK_VERSION}" "${lK_PATH}" "compiled path"
   fi
 }
 
@@ -581,6 +599,7 @@ compile_kernel() {
 
   print_output "[*] Install kernel config of the identified configuration of the firmware"
   cp "${lKERNEL_CONFIG_FILE}" .config
+  sanitize_kernel_config "${lKERNEL_CONFIG_FILE}" .config
   # https://stackoverflow.com/questions/4178526/what-does-make-oldconfig-do-exactly-in-the-linux-kernel-makefile
   local LANG=""
   LANG=en make ARCH="${lKARCH}" olddefconfig | tee -a "${LOG_PATH_MODULE}"/kernel-compile-olddefconfig.log || true
@@ -626,8 +645,10 @@ report_kvulns_csv() {
   local lCVE_SYMBOL_FOUND=0
   local lCVE_COMPILE_FOUND=0
 
-  lCVE=$(cut -d ',' -f4 <<<"${lVULN}")    # field 4
+  lCVE=$(cut -d ',' -f4 <<<"${lVULN}") # field 4
+  lCVE="$(sanitize_shell_input "${lCVE}")"
   lCVSS="$(cut -d ',' -f6 <<<"${lVULN}")" # field 6
+  lCVSS="$(sanitize_shell_input "${lCVSS}")"
   lCVE_SYMBOL_FOUND=$(find "${LOG_PATH_MODULE}" -maxdepth 1 -name "${lCVE}_symbol_verified.txt" | wc -l)
   lCVE_COMPILE_FOUND=$(find "${LOG_PATH_MODULE}" -maxdepth 1 -name "${lCVE}_compiled_verified.txt" | wc -l)
   write_log "${lK_VERSION};${ORIG_K_ARCH};${lCVE};NA;${lCVSS};${lCVE_SYMBOL_FOUND:-0};${lCVE_COMPILE_FOUND:-0}" "${LOG_PATH_MODULE}"/cve_results_kernel_"${lK_VERSION}".csv
@@ -745,9 +766,12 @@ final_log_kernel_vulns() {
     print_ln
     print_output "[+] Verified CRITICAL CVEs: ${ORANGE}${#lCVE_VERIFIED_ONE_CRITICAL_ARR[@]}${GREEN} (one mechanism succeeded)"
     for lCVE_VERIFIED_ONE_CRITICAL in "${lCVE_VERIFIED_ONE_CRITICAL_ARR[@]}"; do
-      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_ONE_CRITICAL}")   # field 3
+      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_ONE_CRITICAL}") # field 3
+      lCVE_CRITICAL="$(sanitize_shell_input "${lCVE_CRITICAL}")"
       lCVSS2_CRITICAL=$(cut -d ';' -f4 <<<"${lCVE_VERIFIED_ONE_CRITICAL}") # field 4
+      lCVSS2_CRITICAL="$(sanitize_shell_input "${lCVSS2_CRITICAL}")"
       lCVSS3_CRITICAL=$(cut -d ';' -f5 <<<"${lCVE_VERIFIED_ONE_CRITICAL}") # field 5
+      lCVSS3_CRITICAL="$(sanitize_shell_input "${lCVSS3_CRITICAL}")"
       # disabled because it is too slow
       # identify_exploits "${lCVE_CRITICAL}"
       if [[ "${EXPLOIT_DETECTED:-"no"}" == "yes" ]] || [[ "${POC_DETECTED:-"no"}" == "yes" ]]; then
@@ -762,9 +786,12 @@ final_log_kernel_vulns() {
     print_ln
     print_output "[+] Verified CRITICAL CVEs: ${ORANGE}${#lCVE_VERIFIED_OVERLAP_CRITICAL_ARR[@]}${GREEN} (both mechanisms overlap)"
     for lCVE_VERIFIED_OVERLAP_CRITICAL in "${lCVE_VERIFIED_OVERLAP_CRITICAL_ARR[@]}"; do
-      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}")   # field 3
+      lCVE_CRITICAL=$(cut -d ';' -f3 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}") # field 3
+      lCVE_CRITICAL="$(sanitize_shell_input "${lCVE_CRITICAL}")"
       lCVSS2_CRITICAL=$(cut -d ';' -f4 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}") # field 4
+      lCVSS2_CRITICAL="$(sanitize_shell_input "${lCVSS2_CRITICAL}")"
       lCVSS3_CRITICAL=$(cut -d ';' -f5 <<<"${lCVE_VERIFIED_OVERLAP_CRITICAL}") # field 5
+      lCVSS3_CRITICAL="$(sanitize_shell_input "${lCVSS3_CRITICAL}")"
       # disabled because it is too slow
       # identify_exploits "${lCVE_CRITICAL}"
       if [[ "${EXPLOIT_DETECTED:-"no"}" == "yes" ]] || [[ "${POC_DETECTED:-"no"}" == "yes" ]]; then

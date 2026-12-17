@@ -35,6 +35,7 @@ D05_firmware_diffing_extractor() {
   local lDIRS_EXT_UB=0
   local lUNIQUE_FILES_UB=0
   local lFILES_EXT_UB=0
+  local lLINUX_PATH_COUNTER=0
 
   # shellcheck disable=SC2153
   lMD5_FW_BIN1=$(md5sum "${FIRMWARE_PATH}")
@@ -47,12 +48,17 @@ D05_firmware_diffing_extractor() {
   fi
 
   sub_module_title "Firmware extraction - firmware image 1"
-  OUTPUT_DIR_UNBLOB1="${LOG_PATH_MODULE}"/extractor_"$(basename "${FIRMWARE_PATH}")"
+
+  local lFW_NAME1="${FIRMWARE_PATH##*/}"
+  sanitize_firmware_basename lFW_NAME1
+  OUTPUT_DIR_UNBLOB1="${LOG_PATH_MODULE}/extractor_${lFW_NAME1}"
   unblobber "${FIRMWARE_PATH}" "${OUTPUT_DIR_UNBLOB1}" 0
 
   if [[ -d "${OUTPUT_DIR_UNBLOB1}" ]]; then
+    remove_uprintable_paths "${OUTPUT_DIR_UNBLOB1}"
     lNEG_LOG=1
-    linux_basic_identification_unblobber "${OUTPUT_DIR_UNBLOB1}"
+    prepare_binary_arr "${OUTPUT_DIR_UNBLOB1}"
+    lLINUX_PATH_COUNTER=$(linux_basic_identification "${OUTPUT_DIR_UNBLOB1}")
     lFILES_EXT_UB=$(find "${OUTPUT_DIR_UNBLOB1}" -xdev -type f | wc -l)
     lUNIQUE_FILES_UB=$(find "${OUTPUT_DIR_UNBLOB1}" -xdev -type f -exec md5sum {} \; 2>/dev/null | sort -u -k1,1 | cut -d\  -f3 | wc -l)
     lDIRS_EXT_UB=$(find "${OUTPUT_DIR_UNBLOB1}" -xdev -type d | wc -l)
@@ -63,19 +69,23 @@ D05_firmware_diffing_extractor() {
     if [[ -f "${LOG_PATH_MODULE}"/firmware_image1.txt ]]; then
       write_link "${LOG_PATH_MODULE}"/firmware_image1.txt
     fi
-    print_output "[*] Additionally the Linux path counter is ${ORANGE}${LINUX_PATH_COUNTER_UNBLOB}${NC}."
-    prepare_binary_arr "${OUTPUT_DIR_UNBLOB1}"
+    print_output "[*] Additionally the Linux path counter is ${ORANGE}${lLINUX_PATH_COUNTER}${NC}."
     architecture_check
     detect_root_dir_helper "${OUTPUT_DIR_UNBLOB1}"
   fi
 
   sub_module_title "Firmware extraction - firmware image 2"
-  OUTPUT_DIR_UNBLOB2="${LOG_PATH_MODULE}"/extractor_"$(basename "${FIRMWARE_PATH1}")"
+
+  local lFW_NAME2="${FIRMWARE_PATH1##*/}"
+  sanitize_firmware_basename lFW_NAME2
+  OUTPUT_DIR_UNBLOB2="${LOG_PATH_MODULE}/extractor_${lFW_NAME2}"
   unblobber "${FIRMWARE_PATH1}" "${OUTPUT_DIR_UNBLOB2}" 0
 
   if [[ -d "${OUTPUT_DIR_UNBLOB2}" ]]; then
+    remove_uprintable_paths "${OUTPUT_DIR_UNBLOB2}"
     lNEG_LOG=1
-    linux_basic_identification_unblobber "${OUTPUT_DIR_UNBLOB2}"
+    prepare_binary_arr "${OUTPUT_DIR_UNBLOB2}"
+    lLINUX_PATH_COUNTER=$(linux_basic_identification "${OUTPUT_DIR_UNBLOB2}")
     lFILES_EXT_UB=$(find "${OUTPUT_DIR_UNBLOB2}" -xdev -type f | wc -l)
     lUNIQUE_FILES_UB=$(find "${OUTPUT_DIR_UNBLOB2}" -xdev -type f -exec md5sum {} \; 2>/dev/null | sort -u -k1,1 | cut -d\  -f3 | wc -l)
     lDIRS_EXT_UB=$(find "${OUTPUT_DIR_UNBLOB2}" -xdev -type d | wc -l)
@@ -86,8 +96,7 @@ D05_firmware_diffing_extractor() {
     if [[ -f "${LOG_PATH_MODULE}"/firmware_image2.txt ]]; then
       write_link "${LOG_PATH_MODULE}"/firmware_image2.txt
     fi
-    print_output "[*] Additionally the Linux path counter is ${ORANGE}${LINUX_PATH_COUNTER_UNBLOB}${NC}."
-    prepare_binary_arr "${OUTPUT_DIR_UNBLOB2}"
+    print_output "[*] Additionally the Linux path counter is ${ORANGE}${lLINUX_PATH_COUNTER}${NC}."
     architecture_check
     detect_root_dir_helper "${OUTPUT_DIR_UNBLOB2}"
 

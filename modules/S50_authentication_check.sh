@@ -27,6 +27,7 @@ S50_authentication_check() {
   local lAUTH_ISSUES=0
   local lWAIT_PIDS_S50_ARR=()
 
+  write_csv_log "issue type" "file" "account/detail" "hash" "hashtype"
   # disabled internal module threading as the output is not readable anymore
   if [[ "${THREADED}" -eq 9 ]]; then
     user_zero &
@@ -92,15 +93,17 @@ search_shadow() {
   local lHASH=""
   local lCHECK=0
 
-  mapfile -t lSHADOW_FILE_PATHS_ARR < <(find "${LOG_DIR}"/firmware -xdev -name "*shadow*" -print0 | xargs -r -0 -P 16 -I % sh -c 'file "%" | grep "ASCII text" | cut -d: -f1' || true)
+  # shellcheck disable=SC2016
+  mapfile -t lSHADOW_FILE_PATHS_ARR < <(find "${LOG_DIR}"/firmware -xdev -name "*shadow*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ASCII text" | cut -d: -f1' _ || true)
   for lSHADOW_FILE in "${lSHADOW_FILE_PATHS_ARR[@]}"; do
     if [[ -f "${lSHADOW_FILE}" ]]; then
-      mapfile -t lHASHES_ARR < <(grep -E '\$[1-6][ay]?\$' "${lSHADOW_FILE}" || true)
+      # also bcrypt $2b$ and yescrypt $y$ (default hash of current Debian, Ubuntu and Fedora based systems)
+      mapfile -t lHASHES_ARR < <(grep -E '\$[1-6y][abxy]?\$' "${lSHADOW_FILE}" || true)
       for lHASH in "${lHASHES_ARR[@]}"; do
         local lHTYPE="unknown"
         if [[ "${lHASH}" =~ .*\$1\$.* ]]; then
           lHTYPE="MD5"
-        elif [[ "${lHASH}" =~ .*\$2a\$.* ]]; then
+        elif [[ "${lHASH}" =~ .*\$2[abx]\$.* ]]; then
           lHTYPE="Blowfish"
         elif [[ "${lHASH}" =~ .*\$2y\$.* ]]; then
           lHTYPE="Eksblowfish"
@@ -108,13 +111,17 @@ search_shadow() {
           lHTYPE="SHA-256"
         elif [[ "${lHASH}" =~ .*\$6\$.* ]]; then
           lHTYPE="SHA-512"
+        elif [[ "${lHASH}" =~ .*\$y\$.* ]]; then
+          lHTYPE="yescrypt"
         fi
         if [[ "${lHTYPE}" == "unknown" ]]; then
           print_output "[+] Found shadow file ""${ORANGE}$(print_path "${lSHADOW_FILE}")${GREEN} with possible hash ${ORANGE}${lHASH}${NC}"
+          write_csv_log "shadow hash" "${lSHADOW_FILE}" "NA" "${lHASH}" "unknown"
           ((lAUTH_ISSUES += 1))
           continue
         fi
         print_output "[+] Found shadow file ""${ORANGE}$(print_path "${lSHADOW_FILE}")${GREEN} with possible hash ${ORANGE}${lHASH}${GREEN} of hashtype: ${ORANGE}${lHTYPE}${NC}"
+        write_csv_log "shadow hash" "${lSHADOW_FILE}" "NA" "${lHASH}" "${lHTYPE}"
         ((lAUTH_ISSUES += 1))
       done
       lCHECK=1
@@ -140,10 +147,11 @@ user_zero() {
     if [[ -f "${lPASSWD_FILE}" ]]; then
       lCHECK=1
       local lFIND=""
-      lFIND=$(grep ':0:' "${lPASSWD_FILE}" | grep -v '^#|^root:|^(\+:\*)?:0:0:::' | cut -d ":" -f1,3 | grep ':0' || true)
+      lFIND=$(grep ':0:' "${lPASSWD_FILE}" | grep -E -v '^#|^root:|^(\+:\*)?:0:0:::' | cut -d ":" -f1,3 | grep ':0' || true)
       if [[ -n "${lFIND}" ]]; then
         print_output "[+] Found administrator account/s with UID 0 in ""$(print_path "${lPASSWD_FILE}")"
         print_output "$(indent "$(orange "Administrator account: ${lFIND}")")"
+        write_csv_log "UID 0 account" "${lPASSWD_FILE}" "${lFIND}" "NA" "NA"
         ((lAUTH_ISSUES += 1))
       else
         print_output "[-] Found no administrator account (root) with UID 0"
@@ -175,6 +183,7 @@ non_unique_acc() {
       else
         print_output "[+] Non-unique accounts found in ""$(print_path "${lPASSWD_FILE}")"
         print_output "$(indent "$(orange "${lFIND}")")"
+        write_csv_log "non-unique account" "${lPASSWD_FILE}" "${lFIND}" "NA" "NA"
         ((lAUTH_ISSUES += 1))
       fi
     fi
@@ -296,7 +305,7 @@ query_nis_plus_auth_supp() {
       lCHECK=1
       print_output "[+] ""$(print_path "${lNSS_PATH}")"" exist"
       local lFIND=""
-      lFIND="$(grep "^passwd" "${lNSS_PATH}" | grep "compat|nis" | grep -v "nisplus" || true)"
+      lFIND="$(grep "^passwd" "${lNSS_PATH}" | grep -E "compat|nis" | grep -v "nisplus" || true)"
       if [[ -z "${lFIND}" ]]; then
         print_output "[-] NIS/NIS+ authentication not enabled"
       else

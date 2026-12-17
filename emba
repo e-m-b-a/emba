@@ -14,7 +14,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
-# Contributor(s): Stefan Haboeck
+# Contributor(s): Stefan Haboeck, Mihai Macarie
 
 # Description:  Main script for load all necessary files and call main function of modules
 
@@ -139,7 +139,7 @@ run_modules() {
         local lMODULE_MAIN=${lMODULE_BN%.*}
         # module_start_log "${lMODULE_MAIN}"
         if [[ "${RESTART}" -eq 1 ]]; then
-          if [[ $(grep -i -c "${lMODULE_MAIN} finished" "${LOG_DIR}"/"${MAIN_LOG_FILE}") -gt 0 ]]; then
+          if [[ $(grep -i -c "${lMODULE_MAIN} finished" "${LOG_DIR}"/"${MAIN_LOG_FILE}" || true) -gt 0 ]]; then
             if [[ "${lMODULE_MAIN}" == "P99_"* ]] || [[ "${lMODULE_MAIN}" == "L1"* ]]; then
               print_output "[*] $(print_date) - Module ${ORANGE}${lMODULE_MAIN}${NC} already finished but essential - rerun it" "main"
               lMOD_FIN=0
@@ -217,7 +217,7 @@ run_modules() {
           local lMODULE_MAIN=${lMODULE_BN%.*}
           # module_start_log "${lMODULE_MAIN}"
           if [[ "${RESTART}" -eq 1 ]]; then
-            if [[ $(grep -i -c "${lMODULE_MAIN} finished" "${LOG_DIR}"/"${MAIN_LOG_FILE}") -gt 0 ]]; then
+            if [[ $(grep -i -c "${lMODULE_MAIN} finished" "${LOG_DIR}"/"${MAIN_LOG_FILE}" || true) -gt 0 ]]; then
               if [[ "${lMODULE_MAIN}" == "P99_"* ]] || [[ "${lMODULE_MAIN}" == "L1"* ]]; then
                 print_output "[*] $(print_date) - Module ${ORANGE}${lMODULE_MAIN}${NC} already finished but essential - rerun it" "main"
                 lMOD_FIN=0
@@ -293,7 +293,7 @@ run_modules() {
             local lMODULE_MAIN=${lMODULE_BN%.*}
             # module_start_log "${lMODULE_MAIN}"
             if [[ "${RESTART}" -eq 1 ]]; then
-              if [[ $(grep -i -c "${lMODULE_MAIN} finished" "${LOG_DIR}"/"${MAIN_LOG_FILE}") -gt 0 ]]; then
+              if [[ $(grep -i -c "${lMODULE_MAIN} finished" "${LOG_DIR}"/"${MAIN_LOG_FILE}" || true) -gt 0 ]]; then
                 if [[ "${lMODULE_MAIN}" == "P99_"* ]] || [[ "${lMODULE_MAIN}" == "L1"* ]]; then
                   print_output "[*] $(print_date) - Module ${ORANGE}${lMODULE_MAIN}${NC} already finished but essential - rerun it" "main"
                   lMOD_FIN=0
@@ -428,10 +428,11 @@ main() {
   # EMBA should be started with "sudo -E" to access the proxy settings from the user
   export PROXY_SETTINGS=""
   PROXY_SETTINGS="$(env | grep "http_proxy=http" | cut -d = -f2 | sort -u | head -1)"
-  if [[ -n "${PROXY_SETTINGS}" ]]; then
+  if [[ -z "${PROXY_SETTINGS}" ]]; then
     # 2nd try with the original user:
     PROXY_SETTINGS="$(sudo -E -u "${SUDO_USER:-${USER}}" env | grep -E "http_proxy=http" | cut -d = -f2 | sort -u | head -1)"
-  else
+  fi
+  if [[ -z "${PROXY_SETTINGS}" ]]; then
     if [[ -f "${BASIC_DATA_LOG_DIR}"/orig_user.log ]]; then
       if grep -q "PROXY: http" "${BASIC_DATA_LOG_DIR}"/orig_user.log; then
         PROXY_SETTINGS="$(grep "PROXY: http" "${BASIC_DATA_LOG_DIR}"/orig_user.log | awk '{print $2}')"
@@ -525,7 +526,7 @@ main() {
       disown "${NOTIFICATION_PID}" 2>/dev/null || true
       print_output "[*] $(print_date) - Original user: ${ORANGE}${SUDO_USER:-${USER}}${NC}" "no_log"
       print_output "[*] $(print_date) - Notification process started with PID ${ORANGE}${NOTIFICATION_PID}${NC}" "no_log"
-      PROXY="$(sudo -E -u "${SUDO_USER:-${USER}}" env | grep -E "http(s)_proxy" | cut -d = -f2 || true)"
+      PROXY="$(sudo -E -u "${SUDO_USER:-${USER}}" env | grep -E "http(s)?_proxy" | cut -d = -f2 || true)"
       echo "${SUDO_USER:-${USER}}" >"${BASIC_DATA_LOG_DIR}"/orig_user.log
       {
         echo "UID: $(id -u "${SUDO_USER:-${USER}}")"
@@ -551,6 +552,18 @@ main() {
     # Now we have the firmware and log path, lets set some additional paths
     FIRMWARE_PATH="$(abs_path "${FIRMWARE_PATH}")"
 
+    # Preserve the supplied image. Unsafe input names are copied into the scan
+    # workspace under a clean name before any extractor derives output paths.
+    local lUNSAFE_PATH_CHARS='[;[:cntrl:]"'\''`$|&<>()]'
+    if [[ -f "${FIRMWARE_PATH}" && "${FIRMWARE_PATH}" =~ ${lUNSAFE_PATH_CHARS} && -z "${FIRMWARE_PATH1}" && "${RESCAN_SBOM}" -eq 0 ]]; then
+      local lINPUT_COPY_DIR=""
+      local lINPUT_COPY_NAME="${FIRMWARE_PATH##*/}"
+      sanitize_firmware_basename lINPUT_COPY_NAME
+      lINPUT_COPY_DIR="$(mktemp -d "${FIRMWARE_PATH_CP}/input.XXXXXX")" || exit 1
+      cp -p -- "${FIRMWARE_PATH}" "${lINPUT_COPY_DIR}/${lINPUT_COPY_NAME}" || exit 1
+      FIRMWARE_PATH="${lINPUT_COPY_DIR}/${lINPUT_COPY_NAME}"
+    fi
+
     # Check firmware type (file/directory)
     # copy the firmware outside of the docker and not a second time within the docker
     if [[ -d "${FIRMWARE_PATH}" ]]; then
@@ -560,8 +573,11 @@ main() {
       if [[ ${IN_DOCKER} -eq 0 ]]; then
         # in docker environment the firmware is already available
         print_output "    The provided firmware will be copied to ${ORANGE}""${FIRMWARE_PATH_CP}""/""$(basename "${FIRMWARE_PATH}")""${NC}" "no_log"
-        cp -pRPf "${FIRMWARE_PATH}" "${FIRMWARE_PATH_CP}""/""$(basename "${FIRMWARE_PATH}")"
-        FIRMWARE_PATH="${FIRMWARE_PATH_CP}""/""$(basename "${FIRMWARE_PATH}")"
+        local lFIRMWARE_COPY_NAME="${FIRMWARE_PATH##*/}"
+        sanitize_firmware_basename lFIRMWARE_COPY_NAME
+        cp -pRPf "${FIRMWARE_PATH}" "${FIRMWARE_PATH_CP}/${lFIRMWARE_COPY_NAME}"
+        FIRMWARE_PATH="${FIRMWARE_PATH_CP}/${lFIRMWARE_COPY_NAME}"
+        remove_uprintable_paths "${FIRMWARE_PATH_CP}" || exit 1
         export OUTPUT_DIR="${FIRMWARE_PATH_CP}"
       else
         # need to set it as fallback:
@@ -752,11 +768,15 @@ main() {
     [[ "${STRICT_MODE}" -eq 1 ]] && set +e
 
     disable_strict_mode "${STRICT_MODE}" 0
+    local lDOCKER_COMPOSE_OPTS_ARR=("run")
+    if [[ "${STRICT_MODE}" -ne 1 ]]; then
+      lDOCKER_COMPOSE_OPTS_ARR+=("--rm")
+    fi
     if [[ "${ONLY_DEP}" -gt 0 ]]; then
       # check dependencies mode:
-      COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="/tmp" "${DOCKER_COMPOSE[@]}" run --rm emba -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}"
+      COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="/tmp" "${DOCKER_COMPOSE[@]}" "${lDOCKER_COMPOSE_OPTS_ARR[@]}" emba -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}"
       D_RETURN=$?
-      COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="/tmp" "${DOCKER_COMPOSE[@]}" run --rm emba_quest -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}"
+      COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="/tmp" "${DOCKER_COMPOSE[@]}" "${lDOCKER_COMPOSE_OPTS_ARR[@]}" emba_quest -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}"
       if [[ $? -ne ${D_RETURN} ]]; then
         D_RETURN=1
       fi
@@ -771,7 +791,7 @@ main() {
       # default EMBA analysis mode:
       if [[ "${RESCAN_SBOM}" -ne 1 ]]; then
         local lQUEST_CONTAINER_=""
-        lQUEST_CONTAINER_="$(COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="${LOG_DIR}" "${DOCKER_COMPOSE[@]}" run --detach --rm emba_quest -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}")"
+        lQUEST_CONTAINER_="$(COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="${LOG_DIR}" "${DOCKER_COMPOSE[@]}" "${lDOCKER_COMPOSE_OPTS_ARR[@]}" --detach emba_quest -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}")"
         export QUEST_CONTAINER="${lQUEST_CONTAINER_}"
         print_output "[+] $(print_date) - Quest container ${lQUEST_CONTAINER_} started and detached.\\n" "no_log"
       fi
@@ -779,13 +799,13 @@ main() {
       # EMBA startup:
       if [[ "${SILENT}" -eq 0 ]]; then
         # EMBA container starts in the foreground and we can see all the logs
-        COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="${LOG_DIR}" "${DOCKER_COMPOSE[@]}" run --rm emba -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}"
+        COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="${LOG_DIR}" "${DOCKER_COMPOSE[@]}" "${lDOCKER_COMPOSE_OPTS_ARR[@]}" emba -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}"
         D_RETURN=$?
       else
         # EMBA container starts in the background
         print_output "[*] $(print_date) - EMBA main container starting and detaching.\\n" "no_log"
         local lMAIN_CONTAINER_=""
-        lMAIN_CONTAINER_="$(COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="${LOG_DIR}" "${DOCKER_COMPOSE[@]}" run --detach --rm emba -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}")"
+        lMAIN_CONTAINER_="$(COMPOSE_IGNORE_ORPHANS=True EMBA="${INVOCATION_PATH}" FIRMWARE="${FIRMWARE_PATH}" LOG="${LOG_DIR}" "${DOCKER_COMPOSE[@]}" "${lDOCKER_COMPOSE_OPTS_ARR[@]}" --detach emba -c './emba -l /logs -f /firmware -i "$@"' _ "${ARGUMENTS[@]}")"
         export MAIN_CONTAINER="${lMAIN_CONTAINER_}"
 
         print_output "[+] $(print_date) - EMBA main container ${lMAIN_CONTAINER_} started and detached." "no_log"

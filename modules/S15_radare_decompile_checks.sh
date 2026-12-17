@@ -100,17 +100,25 @@ radare_decompilation() {
   if ! [[ -f "${lBINARY}" ]]; then
     return
   fi
+  if [[ ! "${lBIN_MD5_SUM}" =~ ^[[:xdigit:]]{32}$ ]]; then
+    return
+  fi
 
   NETWORKING=$(readelf -W -a "${lBINARY}" --use-dynamic 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
     export COUNT_FUNC=0
     FUNC_LOG="${LOG_PATH_MODULE}/decompilation_vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
     radare_decomp_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
+    # Usage-file path must not include the firmware basename: that name is
+    # attacker-controlled and is interpolated into r2's -c script (which can
+    # reach system()). Identify the file with the already-computed MD5 instead.
+    # ${lFUNCTION} comes from the built-in weak-function list, not the firmware.
+    local lUSAGE_FILE="${LOG_PATH_MODULE}/${lFUNCTION}_${lBIN_MD5_SUM}_usage"
     # with axt we are looking for function usages and store this in $FUNCTION_usage
     # pdd is for decompilation - with @@ we are working through all the identified functions
     # We analyse only 150 functions per binary
     timeout --preserve-status --signal SIGINT 3600 r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -A -c \
-      'axt `is~'"${lFUNCTION}"'[2]`~[0] | tail -n +2 | grep -v "nofunc" | sort -u | tail -n 150 > '"${LOG_PATH_MODULE}""/""${lFUNCTION}""_""${lBIN_NAME}""_usage"'; pdda @@ `cat '"${LOG_PATH_MODULE}""/""${lFUNCTION}""_""${lBIN_NAME}"'_usage`' "${lBINARY}" >>"${FUNC_LOG}" || print_error "[-] r2 error on ${lBINARY}"
+      'axt `is~'"${lFUNCTION}"'[2]`~[0] | tail -n +2 | grep -v "nofunc" | sort -u | tail -n 150 > '"${lUSAGE_FILE}"'; pdda @@ `cat '"${lUSAGE_FILE}"'`' "${lBINARY}" >>"${FUNC_LOG}" || print_error "[-] r2 error on ${lBINARY}"
 
     if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 3 ]]; then
       radare_decomp_color_output "${lFUNCTION}" "${FUNC_LOG}"
@@ -130,7 +138,7 @@ radare_decompilation() {
     fi
 
     if [[ "${COUNT_FUNC}" -eq 0 ]]; then
-      [[ -f "${FUNC_LOG}" ]] && rm "${FUNC_LOG}"
+      [[ -f "${FUNC_LOG}" ]] && rm -- "${FUNC_LOG}"
       continue
     fi
   done
@@ -153,7 +161,7 @@ radare_decomp_log_bin_hardening() {
     lHEAD_BIN_PROT=$(grep "FORTI.*FILE" "${S12_LOG}" | sed 's/FORTI.*//' | sort -u || true)
     write_log "  ${lHEAD_BIN_PROT}" "${lFUNC_LOG}"
     # get binary entry
-    lBIN_PROT=$(grep '/'"${lBIN_NAME}"' ' "${S12_LOG}" | sed 's/Symbols.*/Symbols/' | sort -u || true)
+    lBIN_PROT=$(grep -F -- '/'"${lBIN_NAME}"' ' "${S12_LOG}" | sed 's/Symbols.*/Symbols/' | sort -u || true)
     write_log "  ${lBIN_PROT}" "${lFUNC_LOG}"
     write_log "" "${lFUNC_LOG}"
   fi
@@ -205,7 +213,7 @@ radare_decomp_print_top10_statistics() {
 
           if [[ -f "${BASE_LINUX_FILES}" ]]; then
             # if we have the base linux config file we are checking it:
-            if grep -E -q "^${lSEARCH_TERM}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+            if grep -F -x -q -- "${lSEARCH_TERM}" "${BASE_LINUX_FILES}" 2>/dev/null; then
               # shellcheck disable=SC2153
               printf "${GREEN}\t%-5.5s : %-15.15s : common linux file: yes${NC}\n" "${lF_COUNTER}" "${lSEARCH_TERM}" | tee -a "${LOG_FILE}" || true
             else
@@ -252,7 +260,7 @@ radare_decomp_output_function_details() {
 
     if [[ -f "${lLOG_FILE}" ]]; then
       cat "${lLOG_FILE}" >>"${lOLD_LOG_FILE}" || true
-      rm "${lLOG_FILE}" 2>/dev/null || true
+      rm -- "${lLOG_FILE}" 2>/dev/null || true
     fi
     lLOG_FILE="${lOLD_LOG_FILE}"
   }
@@ -277,7 +285,7 @@ radare_decomp_output_function_details() {
 
   if [[ -f "${BASE_LINUX_FILES}" ]]; then
     lSEARCH_TERM=$(basename "${lBINARY}")
-    if grep -q "^${lSEARCH_TERM}\$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+    if grep -F -x -q -- "${lSEARCH_TERM}" "${BASE_LINUX_FILES}" 2>/dev/null; then
       lCOMMON_FILES_FOUND="${CYAN}"" - common linux file: yes - "
       write_log "[+] File $(print_path "${lBINARY}") found in default Linux file dictionary" "${LOG_PATH_MODULE}/common_linux_files.txt"
       lCFF_CSV="true"
@@ -305,7 +313,7 @@ radare_decomp_output_function_details() {
     local lNETWORKING_="${GREEN}networking: ${lNW_CSV}${NC}"
   fi
 
-  if [[ ${COUNT_FUNC} -gt 0 ]]; then
+  if [[ "${COUNT_FUNC}" -gt 0 ]]; then
     local lOUTPUT=""
     if [[ "${lFUNCTION}" == "strcpy" ]]; then
       lOUTPUT="[+] ""$(print_path "${lBINARY}")""${lCOMMON_FILES_FOUND}""${NC}"" Vulnerable function: ""${CYAN}""${lFUNCTION}"" ""${NC}""/ ""${RED}""Function count: ""${COUNT_FUNC}"" ""${NC}""/ ""${ORANGE}""strlen: ""${COUNT_STRLEN}"" ""${NC}""/ ""${lNETWORKING_}""${NC}"

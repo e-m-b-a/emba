@@ -95,7 +95,8 @@ populate_karrays() {
   local lV=""
   local lK_MOD_FILE=""
 
-  mapfile -t KERNEL_MODULES < <(find "${FIRMWARE_PATH}" "${EXCL_FIND[@]}" -xdev \( -iname "*.ko" -o -iname "*.o" \) -type f -print0 | xargs -r -0 -P 16 -I % sh -c 'md5sum "%"' 2>/dev/null | sort -u -k1,1 | cut -d\  -f3)
+  # shellcheck disable=SC2016
+  mapfile -t KERNEL_MODULES < <(find "${FIRMWARE_PATH}" "${EXCL_FIND[@]}" -xdev \( -iname "*.ko" -o -iname "*.o" \) -type f -print0 | xargs -r -0 -P 16 -n 1 sh -c 'md5sum -- "$1"' _ 2>/dev/null | sort -u -k1,1 | cut -d\  -f3)
 
   for lK_MODULE in "${KERNEL_MODULES[@]}"; do
     lK_MOD_FILE=$(file -b "${lK_MODULE}")
@@ -167,19 +168,23 @@ populate_karrays() {
   fi
 
   # unique our results
-  eval "lKERNEL_VERSION_ARR=($(for i in "${lKERNEL_VERSION_ARR[@]}"; do
-    if [[ -z "${i}" ]]; then
-      # remove empty entries:
+  local -a lKERNEL_VERSION_FILTERED_ARR=()
+  local lKERNEL_VERSION=""
+  for lKERNEL_VERSION in "${lKERNEL_VERSION_ARR[@]}"; do
+    if [[ -z "${lKERNEL_VERSION}" ]]; then
       continue
     fi
-    if ! [[ "${i}" =~ .*[0-9]\.[0-9].* ]]; then
-      # remove lines without a possible version identifier like *1.2*
+    if ! [[ "${lKERNEL_VERSION}" =~ .*[0-9]\.[0-9].* ]]; then
       continue
     fi
-    echo "\"${i}\""
-  done | sort -u))"
+    lKERNEL_VERSION_FILTERED_ARR+=("${lKERNEL_VERSION}")
+  done
 
-  # eval "KERNEL_DESC=($(for i in "${KERNEL_DESC[@]}" ; do echo "\"${i}}\"" ; done | sort -u))"
+  lKERNEL_VERSION_ARR=()
+  if [[ "${#lKERNEL_VERSION_FILTERED_ARR[@]}" -gt 0 ]]; then
+    mapfile -t lKERNEL_VERSION_ARR < <(printf '%s\n' "${lKERNEL_VERSION_FILTERED_ARR[@]}" | sort -u)
+  fi
+
   mapfile -t KERNEL_DESC < <(printf "%s\n" "${KERNEL_DESC[@]}" | sort -u)
 
   # if we have no kernel version identified -> we try to identify a possible identifier in the path:
@@ -479,12 +484,14 @@ check_modprobe() {
   local lMP_F_CHECK=0
   local lMP_CONF=""
 
-  readarray -t lMODPROBE_D_DIRS_ARR < <(find "${FIRMWARE_PATH}" -xdev "${EXCL_FIND[@]}" -iname '*modprobe.d*' -print0 | xargs -r -0 -P 16 -I % sh -c 'md5sum "%" 2>/dev/null || true' | sort -u -k1,1 | cut -d\  -f3)
+  # shellcheck disable=SC2016
+  readarray -t lMODPROBE_D_DIRS_ARR < <(find "${FIRMWARE_PATH}" -xdev "${EXCL_FIND[@]}" -iname '*modprobe.d*' -print0 | xargs -r -0 -P 16 -n 1 sh -c 'md5sum -- "$1" 2>/dev/null || true' _ | sort -u -k1,1 | cut -d\  -f3)
   for lMPROBE_DIR in "${lMODPROBE_D_DIRS_ARR[@]}"; do
     if [[ -d "${lMPROBE_DIR}" ]]; then
       lMP_CHECK=1
       print_output "[+] Found ""$(print_path "${lMPROBE_DIR}")"
-      readarray -t MODPROBE_D_DIR_CONTENT <<<"$(find "${lMPROBE_DIR}" -xdev -iname '*.conf' -print0 | xargs -r -0 -P 16 -I % sh -c 'md5sum "%" 2>/dev/null || true' | sort -u -k1,1 | cut -d\  -f3)"
+      # shellcheck disable=SC2016
+      readarray -t MODPROBE_D_DIR_CONTENT <<<"$(find "${lMPROBE_DIR}" -xdev -iname '*.conf' -print0 | xargs -r -0 -P 16 -n 1 sh -c 'md5sum -- "$1" 2>/dev/null || true' _ | sort -u -k1,1 | cut -d\  -f3)"
       for lMP_CONF in "${MODPROBE_D_DIR_CONTENT[@]}"; do
         if [[ -e "${lMP_CONF}" ]]; then
           lMP_F_CHECK=1

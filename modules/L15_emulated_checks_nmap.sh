@@ -30,8 +30,12 @@ L15_emulated_checks_nmap() {
     pre_module_reporter "${FUNCNAME[0]}"
 
     if [[ -v IP_ADDRESS_ ]]; then
-      check_live_nmap_basic "${IP_ADDRESS_}"
-      lMODULE_END=1
+      if ! check_for_valid_ip_address "${IP_ADDRESS_}"; then
+        print_output "[-] Invalid IP address ${ORANGE}${IP_ADDRESS_}${NC} - Not performing Nmap checks"
+      else
+        check_live_nmap_basic "${IP_ADDRESS_}"
+        lMODULE_END=1
+      fi
     else
       print_output "[!] No IP address found"
     fi
@@ -128,18 +132,19 @@ check_live_nmap_basic() {
       print_output "[*] Service detected: ${ORANGE}${lSERVICE}${NC}"
       lSERVICE_NAME="$(escape_echo "$(echo "${lSERVICE}" | awk '{print $2}')")"
       # just in case we have a / in our lSERVICE_NAME
-      lSERVICE_NAME="${lSERVICE_NAME/\//\\\/}"
+      lSERVICE_NAME="${lSERVICE_NAME//\//\\\/}"
       if [[ "${lSERVICE_NAME}" == "unknown" ]] || [[ "${lSERVICE_NAME}" == "tcpwrapped" ]] || [[ -z "${lSERVICE_NAME}" ]]; then
         continue
       fi
 
       if [[ -f "${S09_CSV_LOG}" ]]; then
         # Let's check if we have already found details about this service in our other modules (S09, S115/S116)
-        mapfile -t lS09_L15_CHECK_ARR < <(awk -v IGNORECASE=1 -F\; '$3 $4 ~ /'"${lSERVICE_NAME}"'/' "${S09_CSV_LOG}" | sort -u || true)
+        # shellcheck disable=SC2016
+        mapfile -t lS09_L15_CHECK_ARR < <(awk -v IGNORECASE=1 -v srv="${lSERVICE_NAME}" -F\; '($3 $4) ~ srv' "${S09_CSV_LOG}" | sort -u || true)
         if [[ "${#lS09_L15_CHECK_ARR[@]}" -gt 0 ]]; then
           for lS09_L15_MATCH in "${lS09_L15_CHECK_ARR[@]}"; do
             lS09_L15_MATCH=$(cut -d ';' -f4 <<<"${lS09_L15_MATCH}") # field 4
-            if ! grep -q ";${lS09_L15_MATCH};" "${L15_CSV_LOG}" 2>/dev/null; then
+            if ! grep -F -q -- ";${lS09_L15_MATCH};" "${L15_CSV_LOG}" 2>/dev/null; then
               print_output "[+] Service also detected with static analysis (S09): ${ORANGE}${lS09_L15_MATCH}${NC}"
               echo "${lS09_L15_MATCH}" >>"${L15_CSV_LOG}"
             fi
@@ -148,11 +153,12 @@ check_live_nmap_basic() {
       fi
 
       if [[ -f "${S116_CSV_LOG}" ]]; then
-        mapfile -t lS116_L15_CHECK_ARR < <(awk -v IGNORECASE=1 -F\; '$3 $4 ~ /'"${lSERVICE_NAME}"'/' "${S116_CSV_LOG}" | sort -u || true)
+        # shellcheck disable=SC2016
+        mapfile -t lS116_L15_CHECK_ARR < <(awk -v IGNORECASE=1 -v srv="${lSERVICE_NAME}" -F\; '($3 $4) ~ srv' "${S116_CSV_LOG}" | sort -u || true)
         if [[ "${#lS116_L15_CHECK_ARR[@]}" -gt 0 ]]; then
           for lS116_L15_MATCH in "${lS116_L15_CHECK_ARR[@]}"; do
             lS116_L15_MATCH=$(cut -d ';' -f4 <<<"${lS116_L15_MATCH}") # field 4
-            if ! grep -q ";${lS116_L15_MATCH};" "${L15_CSV_LOG}" 2>/dev/null; then
+            if ! grep -F -q -- ";${lS116_L15_MATCH};" "${L15_CSV_LOG}" 2>/dev/null; then
               print_output "[+] Service also detected with dynamic user-mode emulation (S115/S116): ${ORANGE}${lS116_L15_MATCH}${NC}"
               echo "${lS116_L15_MATCH}" >>"${L15_CSV_LOG}"
             fi
@@ -201,7 +207,7 @@ l15_version_detector() {
     l15_version_detector_threader "${lVERSION_JSON_CFG}" "${lSERVICE}" "${lTYPE}" &
     local lTMP_PID="$!"
     store_kill_pids "${lTMP_PID}"
-    WAIT_PIDS_L15_ARR_02+=("${lTMP_PID}")
+    lWAIT_PIDS_L15_ARR_02+=("${lTMP_PID}")
     max_pids_protection "${MAX_MOD_THREADS}" lWAIT_PIDS_L15_ARR_02
   done
   wait_for_pid "${lWAIT_PIDS_L15_ARR_02[@]}"

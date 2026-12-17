@@ -7,6 +7,9 @@
   "licenses": [
     "LGPL-2.1-or-later"
   ],
+  "links": [
+    "https://systemd.io/"
+  ],
   "strict_grep_commands": [
     "^[0-9]{3}$"
   ],

@@ -20,10 +20,45 @@ setup() {
   source "${HELP_DIR}/helpers_emba_print.sh"
   # shellcheck disable=SC1091
   source "${HELP_DIR}/helpers_emba_sbom_helpers.sh"
+  export SBOM_LOG_PATH="${LOG_DIR}/sbom"
+  PROPERTIES_JSON_ARR=()
+  unset SBOM_INCLUDE_LICENSE
 }
 
 teardown() {
   teardown_emba_test_env
+}
+
+@test "build_sbom_json_component_arr omits licenses by default" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  build_sbom_json_component_arr "deb" "library" "curl" "7.68.0" "NA" "MIT" "NA" "NA" "NA"
+  jq -e 'has("licenses") | not' "${SBOM_LOG_PATH}/deb_curl_${SBOM_COMP_BOM_REF}.json"
+}
+
+@test "build_sbom_json_component_arr includes a detected license when enabled" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  SBOM_INCLUDE_LICENSE=true
+  build_sbom_json_component_arr "deb" "library" "curl" "7.68.0" "NA" "MIT" "NA" "NA" "NA"
+  jq -e '.licenses == [{"license": {"name": "MIT"}}]' "${SBOM_LOG_PATH}/deb_curl_${SBOM_COMP_BOM_REF}.json"
+}
+
+@test "build_sbom_json_component_arr preserves a license name with punctuation" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  local lLICENSE='Custom "Dual" License'
+  SBOM_INCLUDE_LICENSE=true
+  build_sbom_json_component_arr "deb" "library" "curl" "7.68.0" "NA" "${lLICENSE}" "NA" "NA" "NA"
+  jq -e --arg license "${lLICENSE}" '.licenses == [{"license": {"name": $license}}]' "${SBOM_LOG_PATH}/deb_curl_${SBOM_COMP_BOM_REF}.json"
+}
+
+@test "build_sbom_json_component_arr omits missing licenses" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  local lLICENSE=""
+  # The opt-in path serialized an empty value as {"license": {}}.
+  SBOM_INCLUDE_LICENSE=true
+  for lLICENSE in "" "NA" "null" "unknown"; do
+    build_sbom_json_component_arr "deb" "library" "curl" "7.68.0" "NA" "${lLICENSE}" "NA" "NA" "NA"
+    jq -e 'has("licenses") | not' "${SBOM_LOG_PATH}/deb_curl_${SBOM_COMP_BOM_REF}.json"
+  done
 }
 
 @test "build_purl_identifier builds basic purl" {
@@ -59,6 +94,23 @@ teardown() {
 @test "build_purl_identifier purl has correct prefix" {
   result="$(build_purl_identifier "ubuntu" "deb" "bash" "5.0" "amd64")"
   [[ "${result}" == "pkg:deb/ubuntu/bash@5.0?arch=amd64&distro=ubuntu" ]]
+}
+
+@test "build_purl_identifier starts the distro qualifier with ? for an unknown (NA) arch" {
+  # the S08 submodules pass "${lAPP_ARCH:-NA}" if no architecture was identified
+  result="$(build_purl_identifier "debian-12" "npm" "lodash" "4.17.21" "NA")"
+  [ "${result}" = "pkg:npm/debian/lodash@4.17.21?distro=debian-12" ]
+}
+
+@test "distri_check does not infer a distro from an os-release without ID" {
+  FIRMWARE_PATH="${LOG_DIR}/firmware"
+  export EXCL_FIND=()
+  mkdir -p "${FIRMWARE_PATH}/etc"
+  printf '%s\n' 'NAME="Custom Linux"' 'VERSION_ID="12"' >"${FIRMWARE_PATH}/etc/os-release"
+
+  result="$(distri_check)"
+  [ -z "${result}" ]
+  [ "$(build_purl_identifier "${result:-NA}" "deb" "curl" "8.0" "amd64")" = "pkg:deb/generic/curl@8.0?arch=amd64" ]
 }
 
 @test "get_confidence_string maps 1 to very-low" {
@@ -145,4 +197,52 @@ teardown() {
 @test "validate_xml handles missing file" {
   run validate_xml "${LOG_DIR}/nonexistent.xml"
   [ "${status}" -eq 0 ]
+}
+
+# writes the component of a first detector for ${LOG_DIR}/putty.exe, without merge property
+write_putty_component() {
+  printf 'putty binary' >"${LOG_DIR}/putty.exe"
+  build_sbom_json_properties_arr "source_path:${LOG_DIR}/putty.exe"
+  build_sbom_json_hashes_arr "${LOG_DIR}/putty.exe" "putty" "0.80" "windows_exe"
+  build_sbom_json_component_arr "windows_exe" "application" "putty" "0.80" "NA" "NA" "NA" "NA" "NA"
+  PUTTY_COMPONENT="${SBOM_LOG_PATH}/windows_exe_putty_${SBOM_COMP_BOM_REF}.json"
+}
+
+@test "build_sbom_json_hashes_arr adds the merge property to an exact duplicate" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  write_putty_component
+  # the same file, name and version found by a second detector carrying an Internal Name
+  run build_sbom_json_hashes_arr "${LOG_DIR}/putty.exe" "putty" "0.80" "windows_exe" "NA" "internal_name:plink"
+  [ "${status}" -eq 1 ]
+  jq -e '[.properties[] | select((.name | endswith(":internal_name")) and .value == "plink")] | length == 1' "${PUTTY_COMPONENT}"
+}
+
+@test "sbom_add_merge_property does not add a property the component already has" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  write_putty_component
+  sbom_add_merge_property "${PUTTY_COMPONENT}" "internal_name:plink"
+  sbom_add_merge_property "${PUTTY_COMPONENT}" "internal_name:plink"
+  # build_sbom_json_properties_arr writes quoted values
+  jq '.properties += [{"name": "EMBA:sbom:9:internal_name", "value": "'"'"'pscp'"'"'"}]' "${PUTTY_COMPONENT}" >"${PUTTY_COMPONENT}.tmp"
+  mv "${PUTTY_COMPONENT}.tmp" "${PUTTY_COMPONENT}"
+  sbom_add_merge_property "${PUTTY_COMPONENT}" "internal_name:pscp"
+  jq -e '[.properties[] | select(.name | endswith(":internal_name"))] | length == 2' "${PUTTY_COMPONENT}"
+}
+
+@test "sbom_add_merge_property leaves the component unchanged without a merge property" {
+  command -v jo >/dev/null || skip "jo is not installed"
+  write_putty_component
+  cp "${PUTTY_COMPONENT}" "${LOG_DIR}/before.json"
+  sbom_add_merge_property "${PUTTY_COMPONENT}" ""
+  cmp "${PUTTY_COMPONENT}" "${LOG_DIR}/before.json"
+}
+
+@test "sbom_add_merge_property leaves an unreadable component unchanged" {
+  local lCOMPONENT="${LOG_DIR}/broken.json"
+  echo '{broken' >"${lCOMPONENT}"
+  cp "${lCOMPONENT}" "${LOG_DIR}/before.json"
+  run sbom_add_merge_property "${lCOMPONENT}" "internal_name:plink"
+  [ "${status}" -eq 0 ]
+  cmp "${lCOMPONENT}" "${LOG_DIR}/before.json"
+  [ ! -e "${lCOMPONENT}.merge" ]
 }

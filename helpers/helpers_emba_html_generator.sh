@@ -14,7 +14,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Pascal Eckmann,
-# Contributors: Michael Messner, Stefan Haboeck
+# Contributors: Michael Messner, Stefan Haboeck, Manoj7ar
 
 # set DEBUG to 1 to enable further debug messages
 : "${DEBUG:=0}"
@@ -165,7 +165,7 @@ add_link_tags() {
 
           local lRES_PATH=""
           lRES_PATH="${ABS_HTML_PATH%/}/${lBACK_LINK_NEW%%.*}/res" # field 1
-          if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p "${lRES_PATH}" >/dev/null || true; fi
+          if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
           cp "${lREF_LINK}" "${lRES_PATH}""/""$(basename "${lREF_LINK}")" || true
           if [[ "${lREF_LINK}" == *"EMBA-dependency"* ]]; then
             cp "${EXT_DIR}/svg-pan-zoom.min.js" "${lRES_PATH}" || true
@@ -186,7 +186,7 @@ add_link_tags() {
           fi
 
           lRES_PATH="${ABS_HTML_PATH%/}/${lBACK_LINK_NEW%%.*}/res" # field 1
-          if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p "${lRES_PATH}" >/dev/null || true; fi
+          if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
           cp "${lREF_LINK}" "${lRES_PATH}""/""$(basename "${lREF_LINK}")" || true
           lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK_NEW%%.*}/res/$(basename "${lREF_LINK}")@g" <<<"${LOCAL_LINK}" || true)""Download Qemu emulation archive.""${LINK_END}"
           sed -i "s@Qemu emulation archive created in log directory.*$(basename "${lREF_LINK}").*@${lHTML_LINK}${P_END}@" "${lLINK_FILE}"
@@ -330,7 +330,7 @@ add_link_tags() {
             # copy msf file
             local lRES_PATH=""
             lRES_PATH="${ABS_HTML_PATH%/}/${lBACK_LINK%%.*}/res" # field 1
-            if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p "${lRES_PATH}" >/dev/null || true; fi
+            if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
             cp "${lMSF_KEY_FILE}" "${lRES_PATH}""/""$(basename "${lMSF_KEY_FILE}")" || true
             lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK%%.*}/res/$(basename "${lMSF_KEY_FILE}")@g" <<<"${LOCAL_LINK}")""${lMSF_KEY_ELEM}""${LINK_END}"
             lLINK_COMMAND_ARR+=("${lMSF_KEY_LINE}"'s@'"${lMSF_KEY_ELEM}"'@'"${lHTML_LINK}"'@')
@@ -501,6 +501,17 @@ strip_color_tags() {
   echo "${1:-}" | sed 's@\x1b\[[0-9;]*m@@g' | tr -d '\000-\010\013\014\016-\037'
 }
 
+# titles like "PHP script vulnerabilities (progpilot)" have to match literally in a sed -E pattern
+# (with @ as delimiter) - otherwise e.g. the parentheses are handled as a group and the title is not found
+escape_sed_pattern() {
+  sed -e 's/[][\.*^{}()+?|@$]/\\&/g' <<<"${1:-}"
+}
+
+# & (e.g. from &amp;), \ and the delimiter @ have to be inserted literally in a sed replacement
+escape_sed_replacement() {
+  sed -e 's/[\&@]/\\&/g' <<<"${1:-}"
+}
+
 # often we have additional information, like exploits or cve's
 generate_info_file() {
   local lINFO_FILE=${1:-}
@@ -536,7 +547,7 @@ generate_info_file() {
 
   # we create something like html-report/sXYZ_module/
   if ! [[ -d "${lINFO_PATH}" ]]; then
-    mkdir -p "${lINFO_PATH}" || true
+    mkdir -p -- "${lINFO_PATH}" || true
   fi
 
   if [[ ! -f "${lINFO_PATH}""/""${lINFO_HTML_FILE}" ]] && [[ -f "${lINFO_FILE}" ]]; then
@@ -569,7 +580,7 @@ generate_info_file() {
       sed -i "${lLINE_NUMBER_INFO_NAV}""i""${lNAV_INFO_BACK_LINK}""&laquo; Back to ""$(basename "${lSRC_FILE%.html}")""${LINK_END}" "${lINFO_PATH}""/""${lINFO_HTML_FILE}"
     fi
 
-    ! [[ -d "${lTMP_INFO_DIR}" ]] && mkdir -p "${lTMP_INFO_DIR}"
+    ! [[ -d "${lTMP_INFO_DIR}" ]] && mkdir -p -- "${lTMP_INFO_DIR}"
     cp "${lINFO_FILE}" "${lTMP_INFO_FILE}" 2>/dev/null || true
 
     sed -i -e 's@&@\&amp;@g ; s/@/\&commat;/g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_INFO_FILE}" || true
@@ -599,7 +610,7 @@ generate_info_file() {
     readarray -t lEXPLOIT_FILES_ARR < <(grep -a "File: " "${lINFO_FILE}" | cut -d ":" -f 2 | sed 's@^\ @@' | sort -u || true)
     for lE_PATH in "${lEXPLOIT_FILES_ARR[@]}"; do
       if [[ -f "${lE_PATH}" ]]; then
-        if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p "${lRES_PATH}" >/dev/null || true; fi
+        if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
         cp "${lE_PATH}" "${lRES_PATH}""/""$(basename "${lE_PATH}")" || true
         lE_HTML_LINK="$(sed -e "s@LINK@./res/$(basename "${lE_PATH}")@g" <<<"${LOCAL_LINK}")""$(basename "${lE_PATH}")""${LINK_END}"
         printf "%s%sFile: %s%s\n" "${HR_MONO}" "${P_START}" "${lE_HTML_LINK}" "${P_END}" >>"${lTMP_INFO_FILE}"
@@ -636,7 +647,7 @@ generate_report_file() {
     fi
     local lTMP_FILE="${ABS_HTML_PATH%/}/${TEMP_PATH}/${lHTML_FILE}"
     if [[ ! -d "${ABS_HTML_PATH%/}/${TEMP_PATH}" ]]; then
-      mkdir "${ABS_HTML_PATH%/}/${TEMP_PATH}"
+      mkdir -- "${ABS_HTML_PATH%/}/${TEMP_PATH}"
     fi
 
     # parse log content and add to html file
@@ -656,27 +667,29 @@ generate_report_file() {
         # add anchor to file
         lA_MODUL_NAME="$(echo "${lMODUL_NAME}" | sed -e "s@\ @_@g" | tr "[:upper:]" "[:lower:]")"
         lLINE="$(sed -e "s@ANCHOR@${lA_MODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""${lMODUL_NAME}""${LINK_END}"
-        sed -i -E "s@${lMODUL_NAME}@${lLINE}@" "${lTMP_FILE}" || true
+        sed -i -E "s@$(escape_sed_pattern "${lMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
         # add link to index navigation
         add_link_to_index "${lHTML_FILE}" "${lMODUL_NAME}"
         # add module anchor to navigation
         NAV_LINK="$(sed -e "s@LINK@#${lA_MODUL_NAME}@g" <<<"${MODUL_LINK}")"
-        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""${lMODUL_NAME}""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""$(escape_sed_replacement "${lMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
       fi
     fi
 
     # submodule title anchor links
     if (grep -a -q -E '^[-]{65}$' "${lTMP_FILE}"); then
-      readarray -t lSUBMODUL_NAMES_ARR < <(grep -a -E -B 1 '^[-]{65}$' "${lTMP_FILE}" | sed -E '\@[-]{65}@d' | grep -a -v "^--")
+      # modules like P35 print the same sub-module title for every analysed file. Every title is only handled once,
+      # otherwise the anchor below gets nested into the title lines again for every duplicate
+      readarray -t lSUBMODUL_NAMES_ARR < <(grep -a -E -B 1 '^[-]{65}$' "${lTMP_FILE}" | sed -E '\@[-]{65}@d' | grep -a -v "^--" | awk '!lSEEN_ARR[$0]++')
       for lSUBMODUL_NAME in "${lSUBMODUL_NAMES_ARR[@]}"; do
         if [[ -n "${lSUBMODUL_NAME}" ]]; then
           lSUBMODUL_NAME="$(strip_color_tags "${lSUBMODUL_NAME}" | cut -d" " -f 2-)"
           lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e "s@[^a-zA-Z0-9]@@g" | tr "[:upper:]" "[:lower:]")"
           lLINE="$(sed -e "s@ANCHOR@${lA_SUBMODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""${lSUBMODUL_NAME}""${LINK_END}"
-          sed -i -E "s@${lSUBMODUL_NAME}@${lLINE}@" "${lTMP_FILE}" || true
+          sed -i -E "s@$(escape_sed_pattern "${lSUBMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
           # Add anchor to file
           lSUB_NAV_LINK="$(sed -e "s@LINK@#${lA_SUBMODUL_NAME}@g" <<<"${SUBMODUL_LINK}")"
-          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${lSUB_NAV_LINK}""${lSUBMODUL_NAME}""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${lSUB_NAV_LINK}""$(escape_sed_replacement "${lSUBMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
         fi
       done
     fi
@@ -747,16 +760,16 @@ add_link_to_index() {
     insert_line "navigation end" "${lMODUL_NAME}" "${lCLASS}" "${lDATA}"
   else
     for ((COUNT = 0; COUNT <= ${#lINDEX_NAV_GROUP_ARR[@]}; COUNT++)); do
-      if [[ ${COUNT} -eq 0 ]] && [[ ${lC_NUMBER} -lt $(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[${COUNT}]:1}" || true) ]]; then
+      if [[ "${COUNT}" -eq 0 ]] && [[ "${lC_NUMBER}" -lt "$(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[${COUNT}]:1}" || true)" ]]; then
         insert_line "${lINDEX_NAV_GROUP_ARR[${COUNT}]}" "${lMODUL_NAME}" "${lCLASS}" "${lDATA}"
         continue
-      elif [[ ${COUNT} -eq $((${#lINDEX_NAV_GROUP_ARR[@]} - 1)) ]] && [[ ${lC_NUMBER} -gt $(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[${COUNT}]:1}" || true) ]]; then
+      elif [[ "${COUNT}" -eq $((${#lINDEX_NAV_GROUP_ARR[@]} - 1)) ]] && [[ "${lC_NUMBER}" -gt "$(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[${COUNT}]:1}" || true)" ]]; then
         insert_line "navigation end" "${lMODUL_NAME}" "${lCLASS}" "${lDATA}"
         continue
       fi
       # COUNT+1 is not available on the last element - we need to check the array for this:
       if [[ -v lINDEX_NAV_GROUP_ARR[${COUNT}] ]] && [[ -v lINDEX_NAV_GROUP_ARR[$((COUNT + 1))] ]]; then
-        if [[ ${lC_NUMBER} -gt $(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[${COUNT}]:1}" || true) ]] && [[ ${lC_NUMBER} -lt $(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[$((COUNT + 1))]:1}" || true) ]]; then
+        if [[ "${lC_NUMBER}" -gt "$(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[${COUNT}]:1}" || true)" ]] && [[ "${lC_NUMBER}" -lt "$(sed -E 's@^0*@@g' <<<"${lINDEX_NAV_GROUP_ARR[$((COUNT + 1))]:1}" || true)" ]]; then
           insert_line "${lINDEX_NAV_GROUP_ARR[$((COUNT + 1))]}" "${lMODUL_NAME}" "${lCLASS}" "${lDATA}"
         fi
       fi
@@ -794,9 +807,9 @@ update_index() {
   add_arrows
 
   # remove tempory files from web report
-  rm -R "${ABS_HTML_PATH:?}/${TEMP_PATH}"
+  rm -R -- "${ABS_HTML_PATH:?}/${TEMP_PATH}"
   rmdir "${ABS_HTML_PATH:?}/${ERR_PATH}" 2>/dev/null || true
-  rm -R "${ABS_HTML_PATH:?}"/qemu_init* 2>/dev/null || true
+  rm -R -- "${ABS_HTML_PATH:?}/qemu_init*" 2>/dev/null || true
 }
 
 scan_report() {
@@ -857,20 +870,20 @@ prepare_report() {
   ABS_HTML_PATH="$(abs_path "${HTML_PATH}")"
 
   if [ ! -d "${ABS_HTML_PATH%/}/${STYLE_PATH}" ]; then
-    mkdir -p "${ABS_HTML_PATH%/}/${STYLE_PATH}" || true
+    mkdir -p -- "${ABS_HTML_PATH%/}/${STYLE_PATH}" || true
     cp "${HELP_DIR}/style.css" "${ABS_HTML_PATH%/}/${STYLE_PATH}/style.css" || true
     cp "${HELP_DIR}/emba.svg" "${ABS_HTML_PATH%/}/${STYLE_PATH}/emba.svg" || true
     cp "${HELP_DIR}/embark.svg" "${ABS_HTML_PATH%/}/${STYLE_PATH}/embark.svg" || true
     cp "${HELP_DIR}/favicon.png" "${ABS_HTML_PATH%/}/${STYLE_PATH}/favicon.png" || true
   fi
   if [ ! -d "${ABS_HTML_PATH%/}/${TEMP_PATH}" ]; then
-    mkdir -p "${ABS_HTML_PATH%/}/${TEMP_PATH}" || true
+    mkdir -p -- "${ABS_HTML_PATH%/}/${TEMP_PATH}" || true
   fi
   if [ ! -d "${ABS_HTML_PATH%/}/${ERR_PATH}" ]; then
-    mkdir -p "${ABS_HTML_PATH%/}/${ERR_PATH}" || true
+    mkdir -p -- "${ABS_HTML_PATH%/}/${ERR_PATH}" || true
   fi
   if [ ! -d "${ABS_HTML_PATH%/}/${SUPPL_PATH_HTML}" ]; then
-    mkdir -p "${ABS_HTML_PATH%/}/${SUPPL_PATH_HTML}" || true
+    mkdir -p -- "${ABS_HTML_PATH%/}/${SUPPL_PATH_HTML}" || true
   fi
 
   cp "./helpers/base.html" "${ABS_HTML_PATH%/}/${INDEX_FILE}" || true

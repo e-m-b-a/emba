@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description:  This module uses capa (https://github.com/mandiant/capa) for detecting binary behavior
 #               Currently capa only supports x86 architecture
@@ -26,7 +27,7 @@ S18_capa_checker() {
     module_end_log "${FUNCNAME[0]}" 0
     return
   fi
-  if [[ ${BINARY_EXTENDED} -ne 1 ]]; then
+  if [[ "${BINARY_EXTENDED}" -ne 1 ]]; then
     print_output "[-] ${FUNCNAME[0]} - BINARY_EXTENDED not set to 1. You can set it up via a scan-profile."
     module_end_log "${FUNCNAME[0]}" 0
     return
@@ -44,7 +45,7 @@ S18_capa_checker() {
       # if we have the base linux config file we only test non known Linux binaries
       # with this we do not waste too much time on open source Linux stuff
       lNAME=$(basename "${lBINARY}" 2>/dev/null)
-      if grep -E -q "^${lNAME}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+      if grep -F -x -q -- "${lNAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
         continue 2
       fi
     fi
@@ -79,7 +80,7 @@ S18_capa_checker() {
       lCAPA_RESULTS=$(grep -c "Capa results for " "${LOG_FILE}" || echo 0)
     fi
     print_output "[*] Found ${ORANGE}${lCAPA_RESULTS}${NC} capa results in ${ORANGE}${lBINS_AVAILABLE:-0}${NC} binaries"
-    rm "${TMP_DIR}"/s18_checked.tmp 2>/dev/null
+    rm -- "${TMP_DIR}"/s18_checked.tmp 2>/dev/null
   fi
 
   module_end_log "${FUNCNAME[0]}" "${lCAPA_RESULTS}"
@@ -94,12 +95,19 @@ capa_runner_fct() {
   lBIN_NAME="$(basename "${lBINARY}")"
   local lBIN_MD5=""
   local lCAPA_OPTS=()
+  local lP99_ENTRY=""
+  local lFILE_OUTPUT=""
 
-  if grep -q "${lBINARY}.*ELF" "${P99_CSV_LOG}"; then
+  # the binary path is the exact second field of the P99 entry (a regex or prefix match would also
+  # take /bin/foo.so for /bin/foo) and the file type is checked in the file output field only
+  lP99_ENTRY="$(grep -F -- ";${lBINARY};" "${P99_CSV_LOG}" | head -1 || true)"
+  lFILE_OUTPUT="$(cut -d ';' -f8 <<<"${lP99_ENTRY}")"
+
+  if [[ "${lFILE_OUTPUT}" == *"ELF"* ]]; then
     lCAPA_OPTS=("--os" "linux")
-  elif grep -q "${lBINARY}.*PE32" "${P99_CSV_LOG}"; then
+  elif [[ "${lFILE_OUTPUT}" == *"PE32"* ]]; then
     lCAPA_OPTS=("--os" "windows")
-  elif grep -q "${lBINARY}.*MSI" "${P99_CSV_LOG}"; then
+  elif [[ "${lFILE_OUTPUT}" == *"MSI"* ]]; then
     lCAPA_OPTS=("--os" "windows")
   else
     print_output "[-] No supported architecture identified for capa on $(print_path "${lBINARY}")" "no_log"
@@ -112,7 +120,7 @@ capa_runner_fct() {
   if [[ ! -f "${LOG_PATH_MODULE}/capa_${lBIN_NAME}.log" ]] || [[ ! -s "${LOG_PATH_MODULE}/capa_${lBIN_NAME}.log" ]] || (grep -q "no capabilities found" "${LOG_PATH_MODULE}/capa_${lBIN_NAME}.log"); then
     print_output "[*] No capa results for $(print_path "${lBINARY}")" "no_log"
     if [[ -f "${LOG_PATH_MODULE}/capa_${lBIN_NAME}.log" ]]; then
-      rm "${LOG_PATH_MODULE}/capa_${lBIN_NAME}.log" || true
+      rm -- "${LOG_PATH_MODULE}/capa_${lBIN_NAME}.log" || true
     fi
     return
   fi

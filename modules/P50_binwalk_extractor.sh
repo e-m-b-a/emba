@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Mihai Macarie
 
 # Description:  Extracts firmware with binwalk to the module log directory.
 #               This module is a fallback module for the very rare case that our extraction process was failing
@@ -61,9 +62,8 @@ P50_binwalk_extractor() {
   local lFW_NAME_BINWALK=""
   lFW_NAME_BINWALK="$(basename "${lFW_PATH_BINWALK}")"
 
-  local lFILES_BINWALK_ARR=()
-  local lBINARY=""
-  local lWAIT_PIDS_P99_ARR=()
+  local lFILES_BINWALK_LIST="${TMP_DIR}/p50_binwalk_files.list"
+  local lFILES_BINWALK_COUNT=0
 
   module_title "Binwalk binary firmware extractor"
   pre_module_reporter "${FUNCNAME[0]}"
@@ -81,26 +81,23 @@ P50_binwalk_extractor() {
 
   print_ln
   if [[ -d "${lOUTPUT_DIR_BINWALK}" ]]; then
-    remove_uprintable_paths "${lOUTPUT_DIR_BINWALK}"
-    mapfile -t lFILES_BINWALK_ARR < <(find "${lOUTPUT_DIR_BINWALK}" -type f)
+    remove_uprintable_paths "${lOUTPUT_DIR_BINWALK}" || return 1
+    find "${lOUTPUT_DIR_BINWALK}" -type f ! -name '*.raw' -print0 >"${lFILES_BINWALK_LIST}"
+    lFILES_BINWALK_COUNT="$(tr -cd '\0' <"${lFILES_BINWALK_LIST}" | wc -c)"
+    lFILES_BINWALK_COUNT="${lFILES_BINWALK_COUNT// /}"
   fi
 
-  if [[ "${#lFILES_BINWALK_ARR[@]}" -gt 0 ]]; then
-    print_output "[*] Extracted ${ORANGE}${#lFILES_BINWALK_ARR[@]}${NC} files."
-    print_output "[*] Populating backend data for ${ORANGE}${#lFILES_BINWALK_ARR[@]}${NC} files ... could take some time" "no_log"
+  if [[ "${lFILES_BINWALK_COUNT}" -gt 0 ]]; then
+    print_output "[*] Extracted ${ORANGE}${lFILES_BINWALK_COUNT}${NC} files."
+    print_output "[*] Populating backend data for ${ORANGE}${lFILES_BINWALK_COUNT}${NC} files ... could take some time" "no_log"
 
-    for lBINARY in "${lFILES_BINWALK_ARR[@]}"; do
-      binary_architecture_threader "${lBINARY}" "${FUNCNAME[0]}" &
-      local lTMP_PID="$!"
-      lWAIT_PIDS_P99_ARR+=("${lTMP_PID}")
-    done
+    populate_p99_backend "${lFILES_BINWALK_LIST}" "${FUNCNAME[0]}" "${lFILES_BINWALK_COUNT}" || return "$?"
 
     lLINUX_PATH_COUNTER_BINWALK=$(linux_basic_identification "${lOUTPUT_DIR_BINWALK}" "${FUNCNAME[0]}")
-    wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
     sub_module_title "Firmware extraction details"
     print_output "[*] ${ORANGE}Binwalk${NC} results:"
-    print_output "[*] Found ${ORANGE}${#lFILES_BINWALK_ARR[@]}${NC} files."
+    print_output "[*] Found ${ORANGE}${lFILES_BINWALK_COUNT}${NC} files."
     print_output "[*] Additionally the Linux path counter is ${ORANGE}${lLINUX_PATH_COUNTER_BINWALK}${NC}."
     print_ln
   fi
@@ -110,7 +107,7 @@ P50_binwalk_extractor() {
   local lLOG_ARRAY_OUT=("EMBA module name=P50_binwalk_extractor" "FILES Binwalk=${#lFILES_BINWALK_ARR[@]}" "LINUX_PATH_COUNTER Binwalk=${lLINUX_PATH_COUNTER_BINWALK}")
   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
-  module_end_log "${FUNCNAME[0]}" "${#lFILES_BINWALK_ARR[@]}"
+  module_end_log "${FUNCNAME[0]}" "${lFILES_BINWALK_COUNT}"
 }
 
 linux_basic_identification() {
@@ -129,27 +126,4 @@ linux_basic_identification() {
     fi
   fi
   echo "${lLINUX_PATH_COUNTER_BINWALK}"
-}
-
-remove_uprintable_paths() {
-  local lOUTPUT_DIR_BINWALK="${1:-}"
-
-  local lFIRMWARE_UNPRINT_FILES_ARR=()
-  local lFW_FILE=""
-  local lNEW_FILE=""
-
-  mapfile -t lFIRMWARE_UNPRINT_FILES_ARR < <(find "${lOUTPUT_DIR_BINWALK}" -name '*[^[:print:]]*')
-  if [[ "${#lFIRMWARE_UNPRINT_FILES_ARR[@]}" -gt 0 ]]; then
-    print_output "[*] Unprintable characters detected in extracted files -> cleanup started"
-    for lFW_FILE in "${lFIRMWARE_UNPRINT_FILES_ARR[@]}"; do
-      print_output "[*] Cleanup of ${lFW_FILE} with unprintable characters"
-      # print_output "[*] Moving ${lFW_FILE} to ${lFW_FILE//[![:print:]]/_}"
-      # mv "${lFW_FILE}" "${lFW_FILE//[![:print:]]/_}" || true
-      lNEW_FILE=$(iconv -f UTF-8 -t ASCII//TRANSLIT <<<"${lFW_FILE}" || true)
-      if [[ -n "${lNEW_FILE}" ]]; then
-        print_output "[*] Moving ${lFW_FILE} to ${lNEW_FILE}"
-        mv "${lFW_FILE}" "${lNEW_FILE}" || print_output "[-] Cleanup of file ${lFW_FILE} not possible"
-      fi
-    done
-  fi
 }

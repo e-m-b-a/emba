@@ -154,6 +154,22 @@ identify_readelf_params() {
   fi
 }
 
+# Builds the grep -E pattern for a call to lFUNCTION. The name has to be the whole call target
+# (sym.imp.system, reloc.system, rsym.system, [reloc.system]). Allowed variants: leading
+# underscores, the va_list form (vsprintf), the LFS form (mmap64) and the fortified form
+# (__strcpy_chk). A plain substring match also counted identifiers that only contain the name,
+# e.g. calls into boost::filesystem or boost::system:: as system, or snprintf as printf (#1319).
+radare_call_regex() {
+  local lCALL_INSTR="${1:-}"
+  local lFUNCTION="${2:-}"
+  local lCALL_SUFFIX="${3:-}"
+
+  if [[ -z "${lCALL_SUFFIX}" ]]; then
+    lCALL_SUFFIX='([^[:alnum:]_:]|$)'
+  fi
+  echo "${lCALL_INSTR}.*([[:space:].]|\\[)_{0,2}v?${lFUNCTION}(64)?(_chk)?${lCALL_SUFFIX}"
+}
+
 radare_function_check_PPC32() {
   local lBINARY_="${1:-}"
   local lBIN_MD5_SUM="${2:-}"
@@ -163,6 +179,8 @@ radare_function_check_PPC32() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
   export COUNT_STRLEN=0
 
@@ -174,23 +192,25 @@ radare_function_check_PPC32() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "bl" "strlen")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "bl" "${lFUNCTION}")"
     if (readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" | awk '{print $5}' | grep -E -q "^${lFUNCTION}" 2>/dev/null); then
       FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
       radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
       if [[ "${lFUNCTION}" == "mmap" ]]; then
         # For the mmap check we need the disasm after the call
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "bl.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       else
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "bl.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       fi
       ! [[ -f "${FUNC_LOG}" ]] && continue
       if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
         radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-        COUNT_FUNC="$(grep -c "bl.*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+        COUNT_FUNC="$(grep -E -c "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
         if [[ "${lFUNCTION}" == "strcpy" ]]; then
-          COUNT_STRLEN=$(grep -c "bl.*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+          COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
           lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
         elif [[ "${lFUNCTION}" == "mmap" ]]; then
           # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -213,6 +233,8 @@ radare_function_check_MIPS() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -223,22 +245,24 @@ radare_function_check_MIPS() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "l[wd] " "strlen" "\\(gp\\)")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "l[wd] " "${lFUNCTION}" "\\(gp\\)")"
     FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
     radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
     if [[ "${lFUNCTION}" == "mmap" ]]; then
       # For the mmap check we need the disasm after the call
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -A 20 "^l[wd] .*${lFUNCTION}(gp)" >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -E -A 20 "${lCALL_REGEX}" >>"${FUNC_LOG}" || true
     else
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -A 20 -B 25 "^l[wd] .*${lFUNCTION}(gp)" >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -E -A 20 -B 25 "${lCALL_REGEX}" >>"${FUNC_LOG}" || true
     fi
     ! [[ -f "${FUNC_LOG}" ]] && continue
     if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
       radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-      COUNT_FUNC="$(grep -c "l[wd].*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+      COUNT_FUNC="$(grep -E -c "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
       if [[ "${lFUNCTION}" == "strcpy" ]]; then
-        COUNT_STRLEN=$(grep -c "l[wd].*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+        COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
         lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
       elif [[ "${lFUNCTION}" == "mmap" ]]; then
         # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -263,6 +287,8 @@ radare_function_check_tricore() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -273,22 +299,24 @@ radare_function_check_tricore() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "l[wd] " "strlen" "\\(gp\\)")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "l[wd] " "${lFUNCTION}" "\\(gp\\)")"
     FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
     radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
     if [[ "${lFUNCTION}" == "mmap" ]]; then
       # For the mmap check we need the disasm after the call
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -A 20 "^l[wd] .*${lFUNCTION}(gp)" >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -E -A 20 "${lCALL_REGEX}" >>"${FUNC_LOG}" || true
     else
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -A 20 -B 25 "^l[wd] .*${lFUNCTION}(gp)" >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $ss' "${lBINARY_}" 2>/dev/null | grep -E -A 20 -B 25 "${lCALL_REGEX}" >>"${FUNC_LOG}" || true
     fi
     ! [[ -f "${FUNC_LOG}" ]] && continue
     if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
       radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-      COUNT_FUNC="$(grep -c "l[wd].*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+      COUNT_FUNC="$(grep -E -c "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
       if [[ "${lFUNCTION}" == "strcpy" ]]; then
-        COUNT_STRLEN=$(grep -c "l[wd].*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+        COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
         lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
       elif [[ "${lFUNCTION}" == "mmap" ]]; then
         # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -313,6 +341,8 @@ radare_function_check_ARM64() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -323,21 +353,23 @@ radare_function_check_ARM64() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "bl" "strlen")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "bl" "${lFUNCTION}")"
     FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
     radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
     if [[ "${lFUNCTION}" == "mmap" ]]; then
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -A 20 "bl.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
     else
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -A 2 -B 20 "bl.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
     fi
     ! [[ -f "${FUNC_LOG}" ]] && continue
     if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
       radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-      COUNT_FUNC="$(grep -c "bl.*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+      COUNT_FUNC="$(grep -E -c "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
       if [[ "${lFUNCTION}" == "strcpy" ]]; then
-        COUNT_STRLEN=$(grep -c "bl.*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+        COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
         lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
       elif [[ "${lFUNCTION}" == "mmap" ]]; then
         # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -362,6 +394,8 @@ radare_function_check_ARM32() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -372,24 +406,26 @@ radare_function_check_ARM32() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "bl" "strlen")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "bl" "${lFUNCTION}")"
     if ! readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -q -E "FUNC[[:space:]]+.*[[:space:]]+UND[[:space:]]+.*${lFUNCTION}"; then
       continue
     fi
     FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
     radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
     if [[ "${lFUNCTION}" == "mmap" ]]; then
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "bl.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
     else
-      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "bl.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+      r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
     fi
     ! [[ -f "${FUNC_LOG}" ]] && continue
     if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
       radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-      COUNT_FUNC="$(grep -c "bl.*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+      COUNT_FUNC="$(grep -E -c "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
       if [[ "${lFUNCTION}" == "strcpy" ]]; then
-        COUNT_STRLEN=$(grep -c "bl.*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+        COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
         lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
       elif [[ "${lFUNCTION}" == "mmap" ]]; then
         # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -414,6 +450,8 @@ radare_function_check_hexagon() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -424,23 +462,25 @@ radare_function_check_hexagon() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "call" "strlen")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "call" "${lFUNCTION}")"
     if (readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" | grep -q "${lFUNCTION}" 2>/dev/null); then
       FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
       radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
       if [[ "${lFUNCTION}" == "mmap" ]]; then
         # For the mmap check we need the disasm after the call
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "call.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       else
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "call.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       fi
       ! [[ -f "${FUNC_LOG}" ]] && continue
       if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
         radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-        COUNT_FUNC="$(grep -c -e "call.*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+        COUNT_FUNC="$(grep -E -c -e "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
         if [[ "${lFUNCTION}" == "strcpy" ]]; then
-          COUNT_STRLEN=$(grep -c "call.*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+          COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
           lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
         elif [[ "${lFUNCTION}" == "mmap" ]]; then
           # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -464,6 +504,8 @@ radare_function_check_x86() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -474,23 +516,25 @@ radare_function_check_x86() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "call" "strlen")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "call" "${lFUNCTION}")"
     if (readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" | awk '{print $5}' | grep -E -q "^${lFUNCTION}" 2>/dev/null); then
       FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
       radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
       if [[ "${lFUNCTION}" == "mmap" ]]; then
         # For the mmap check we need the disasm after the call
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "call.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       else
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "call.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       fi
       ! [[ -f "${FUNC_LOG}" ]] && continue
       if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
         radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-        COUNT_FUNC="$(grep -c -e "call.*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+        COUNT_FUNC="$(grep -E -c -e "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
         if [[ "${lFUNCTION}" == "strcpy" ]]; then
-          COUNT_STRLEN=$(grep -c "call.*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+          COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
           lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
         elif [[ "${lFUNCTION}" == "mmap" ]]; then
           # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -514,6 +558,8 @@ radare_function_check_x86_64() {
   lBIN_NAME=$(basename "${lBINARY_}" 2>/dev/null)
   local lSTRCPY_CNT=0
   local lFUNCTION=""
+  local lCALL_REGEX=""
+  local lSTRLEN_REGEX=""
   export NETWORKING=0
 
   if ! [[ -f "${lBINARY_}" ]]; then
@@ -524,23 +570,25 @@ radare_function_check_x86_64() {
   identify_readelf_params "lREADELF_PARAM_ARR"
 
   NETWORKING=$(readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" 2>/dev/null | grep -E "FUNC[[:space:]]+UND" | grep -c "\ bind\|\ socket\|\ accept\|\ recvfrom\|\ listen" 2>/dev/null || true)
+  lSTRLEN_REGEX="$(radare_call_regex "call" "strlen")"
   for lFUNCTION in "${lVULNERABLE_FUNCTIONS_ARR[@]}"; do
+    lCALL_REGEX="$(radare_call_regex "call" "${lFUNCTION}")"
     if (readelf "${lREADELF_PARAM_ARR[@]}" "${lBINARY_}" | awk '{print $5}' | grep -E -q "^${lFUNCTION}" 2>/dev/null); then
       FUNC_LOG="${LOG_PATH_MODULE}/vul_func_${lFUNCTION}-${lBIN_NAME}-${lBIN_MD5_SUM}.txt"
       radare_log_bin_hardening "${lBIN_NAME}" "${lFUNCTION}" "${FUNC_LOG}"
       if [[ "${lFUNCTION}" == "mmap" ]]; then
         # For the mmap check we need the disasm after the call
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "call.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       else
-        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "call.*${lFUNCTION}" 2>/dev/null >>"${FUNC_LOG}" || true
+        r2 -e bin.cache=true -e io.cache=true -e scr.color=false -q -c 'pI $s' "${lBINARY_}" | grep -E -A 2 -B 20 "${lCALL_REGEX}" 2>/dev/null >>"${FUNC_LOG}" || true
       fi
       ! [[ -f "${FUNC_LOG}" ]] && continue
       if [[ -f "${FUNC_LOG}" ]] && [[ $(wc -l <"${FUNC_LOG}") -gt 0 ]]; then
         radare_color_output "${lFUNCTION}" "${FUNC_LOG}"
 
-        COUNT_FUNC="$(grep -c -e "call.*${lFUNCTION}" "${FUNC_LOG}" 2>/dev/null || true)"
+        COUNT_FUNC="$(grep -E -c -e "${lCALL_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)"
         if [[ "${lFUNCTION}" == "strcpy" ]]; then
-          COUNT_STRLEN=$(grep -c "call.*strlen" "${FUNC_LOG}" 2>/dev/null || true)
+          COUNT_STRLEN=$(grep -E -c "${lSTRLEN_REGEX}" "${FUNC_LOG}" 2>/dev/null || true)
           lSTRCPY_CNT=$((lSTRCPY_CNT + COUNT_FUNC))
         elif [[ "${lFUNCTION}" == "mmap" ]]; then
           # Test source: https://www.golem.de/news/mmap-codeanalyse-mit-sechs-zeilen-bash-2006-148878-2.html
@@ -589,7 +637,7 @@ radare_print_top10_statistics() {
 
           if [[ -f "${BASE_LINUX_FILES}" ]]; then
             # if we have the base linux config file we are checking it:
-            if grep -E -q "^${lSEARCH_TERM}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+            if grep -F -x -q -- "${lSEARCH_TERM}" "${BASE_LINUX_FILES}" 2>/dev/null; then
               # shellcheck disable=SC2153
               printf "${GREEN}\t%-5.5s : %-15.15s : common linux file: yes${NC}\n" "${lF_COUNTER}" "${lSEARCH_TERM}" | tee -a "${LOG_FILE}" || true
             else
@@ -633,7 +681,7 @@ radare_log_bin_hardening() {
     lHEAD_BIN_PROT=$(grep "FORTI.*FILE" "${S12_LOG}" | sed 's/FORTI.*//' | sort -u || true)
     write_log "  ${lHEAD_BIN_PROT}" "${lFUNC_LOG}"
     # get binary entry
-    lBIN_PROT=$(grep '/'"${lBIN_NAME}"' ' "${S12_LOG}" | sed 's/Symbols.*/Symbols/' | sort -u || true)
+    lBIN_PROT=$(grep -F -- '/'"${lBIN_NAME}"' ' "${S12_LOG}" | sed 's/Symbols.*/Symbols/' | sort -u || true)
     write_log "  ${lBIN_PROT}" "${lFUNC_LOG}"
     write_log "" "${lFUNC_LOG}"
   fi
@@ -664,7 +712,7 @@ radare_output_function_details() {
 
     if [[ -f "${lLOG_FILE}" ]]; then
       cat "${lLOG_FILE}" >>"${lOLD_LOG_FILE}" || true
-      rm "${lLOG_FILE}" 2>/dev/null || true
+      rm -- "${lLOG_FILE}" 2>/dev/null || true
     fi
     lLOG_FILE="${lOLD_LOG_FILE}"
   }
@@ -692,7 +740,7 @@ radare_output_function_details() {
 
   if [[ -f "${BASE_LINUX_FILES}" ]]; then
     lSEARCH_TERM="${lBIN_NAME}"
-    if grep -q "^${lSEARCH_TERM}\$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+    if grep -F -x -q -- "${lSEARCH_TERM}" "${BASE_LINUX_FILES}" 2>/dev/null; then
       lCOMMON_FILES_FOUND="${CYAN} - common linux file: yes - "
       write_log "[+] File $(print_path "${lBINARY_}") found in default Linux file dictionary" "${LOG_PATH_MODULE}/common_linux_files.txt"
       lCFF_CSV="true"
@@ -720,7 +768,7 @@ radare_output_function_details() {
     lNW_CSV="no"
   fi
 
-  if [[ ${COUNT_FUNC} -ne 0 ]]; then
+  if [[ "${COUNT_FUNC}" -ne 0 ]]; then
     if [[ "${lFUNCTION}" == "strcpy" ]]; then
       lOUTPUT="[+] $(print_path "${lBINARY_}")${lCOMMON_FILES_FOUND}${NC} Vulnerable function: ${CYAN}${lFUNCTION} ${NC}/ ${RED}Function count: ${COUNT_FUNC} ${NC}/ ${ORANGE}strlen: ${COUNT_STRLEN} ${NC}/ ${lNETWORKING_}${NC}"
     elif [[ "${lFUNCTION}" == "mmap" ]]; then

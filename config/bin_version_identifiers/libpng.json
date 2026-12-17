@@ -6,8 +6,11 @@
   "licenses": [
     "Libpng"
   ],
+  "links": [
+    "https://www.libpng.org/pub/png/libpng.html"
+  ],
   "grep_commands": [
-    "libpng\\ version\\ [0-9](\\.[0-9]+)+?\\ "
+    "libpng\\ version\\ [0-9](\\.[0-9]+)+\\ "
   ],
   "vendor_names": [
     "greg_roelofs",

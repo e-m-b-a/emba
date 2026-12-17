@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description: Helper functions for SBOM building
 #
@@ -69,12 +70,58 @@ build_sbom_json_properties_arr() {
 # We currently build md5, sha256 and sha512
 # parameter: binary/file to check
 # returns global array HASHES_ARR
+# The duplicate check of build_sbom_json_hashes_arr and the component written by
+# build_sbom_json_component_arr run under one lock: detections running in parallel would otherwise
+# miss each other and write one component each, or overwrite each other's merges
+sbom_component_lock() {
+  # a lock still held (the caller wrote no component) is released first: flock on a second
+  # descriptor of the same file would wait on our own lock forever
+  sbom_component_unlock
+  export SBOM_COMPONENT_LOCK_FD=""
+  exec {SBOM_COMPONENT_LOCK_FD}>>"${TMP_DIR}/sbom_duplicates.lock"
+  flock "${SBOM_COMPONENT_LOCK_FD}"
+}
+
+sbom_component_unlock() {
+  [[ -n "${SBOM_COMPONENT_LOCK_FD:-}" ]] || return 0
+  exec {SBOM_COMPONENT_LOCK_FD}>&-
+  SBOM_COMPONENT_LOCK_FD=""
+}
+
+# adds the optional "name:value" merge property of build_sbom_json_hashes_arr to a component json,
+# unless the component already has it (values written by build_sbom_json_properties_arr are quoted)
+sbom_add_merge_property() {
+  local lCOMPONENT_JSON="${1:-}"
+  local lMERGE_PROPERTY="${2:-}"
+  local lPROP_NAME="${lMERGE_PROPERTY%%:*}"
+  local lPROP_VALUE="${lMERGE_PROPERTY#*:}"
+  local lPROP_ID=""
+
+  if [[ -z "${lMERGE_PROPERTY}" ]] || ! [[ -f "${lCOMPONENT_JSON}" ]]; then
+    return 0
+  fi
+  if jq -e --arg value "${lPROP_VALUE}" --arg name ":${lPROP_NAME}" \
+    '.properties[] | select((.name | endswith($name)) and (.value | gsub("'"'"'"; "")) == $value)' \
+    "${lCOMPONENT_JSON}" >/dev/null; then
+    return 0
+  fi
+  lPROP_ID=$(jq '.properties | length' "${lCOMPONENT_JSON}") || return 0
+  if ! jq --arg name "EMBA:sbom:$((lPROP_ID + 1)):${lPROP_NAME}" --arg value "${lPROP_VALUE}" \
+    '.properties += [{"name": $name, "value": $value}]' "${lCOMPONENT_JSON}" >"${lCOMPONENT_JSON}.merge"; then
+    rm -f "${lCOMPONENT_JSON}.merge"
+    return 0
+  fi
+  mv "${lCOMPONENT_JSON}.merge" "${lCOMPONENT_JSON}" 2>/dev/null || true
+}
+
 build_sbom_json_hashes_arr() {
   local lBINARY="${1:-}"
   local lAPP_NAME="${2:-}"
   local lAPP_VERS="${3:-}"
   local lPACKAGING_SYSTEM="${4:-NA}"
   local lCONFIDENCE_LEVEL="${5:-NA}"
+  # optional "name:value" property added to the component this binary is merged into
+  local lMERGE_PROPERTY="${6:-}"
 
   # HASHES_ARR is used in the caller
   export HASHES_ARR=()
@@ -87,7 +134,7 @@ build_sbom_json_hashes_arr() {
   local lDUP_CHECK_VERS=""
 
   if [[ ! -d "${SBOM_LOG_PATH}" ]]; then
-    mkdir "${SBOM_LOG_PATH}" 2>/dev/null || true
+    mkdir -- "${SBOM_LOG_PATH}" 2>/dev/null || true
   fi
 
   # hashes of the source file that is currently tested:
@@ -123,6 +170,8 @@ build_sbom_json_hashes_arr() {
   # if all are matching this is duplicate and we do not need to log it
   # we return 1 if we already found something and the caller needs to handle it
   if [[ -d "${SBOM_LOG_PATH}" ]] && [[ "${lAPP_NAME}" != "NA" && "${lAPP_VERS}" != "NA" && "${lAPP_VERS}" != "null" ]]; then
+    # released once merged, or by build_sbom_json_component_arr once the new component is written
+    sbom_component_lock
     # first check is for same hash, same name, same version:
     if grep -qr '"alg":"SHA-512","content":"'"${lSHA512_CHECKSUM}" "${SBOM_LOG_PATH}" 2>/dev/null; then
       # if we have found some sbom log file with the matching sha512 checksum, we then check if
@@ -132,6 +181,9 @@ build_sbom_json_hashes_arr() {
         lDUP_CHECK_NAME=$(jq -r .name "${lDUP_CHECK_FILE}")
         lDUP_CHECK_VERS=$(jq -r .version "${lDUP_CHECK_FILE}")
         if [[ "${lDUP_CHECK_NAME}" == "${lAPP_NAME}" ]] && [[ "${lDUP_CHECK_VERS}" == "${lAPP_VERS}" ]]; then
+          # the same file found by another detector first still gets this detector's merge property
+          sbom_add_merge_property "${lDUP_CHECK_FILE}" "${lMERGE_PROPERTY}"
+          sbom_component_unlock
           return 1
         fi
       done
@@ -154,7 +206,15 @@ build_sbom_json_hashes_arr() {
         # write_log "[*] Duplicate detected - merge needed for ${lAPP_NAME}-${lAPP_VERS} / ${lDUP_CHECK_FILE}" "${SBOM_LOG_PATH}"/duplicates.txt
         write_log "[*] Duplicate detected - merging ${lAPP_NAME} - ${lAPP_VERS} / ${lDUP_CHECK_VERS}" "${SBOM_LOG_PATH}"/duplicates.txt
         lJQ_ELEMENTS=$(jq '.properties | length' "${lDUP_CHECK_FILE}")
-        jq '.properties[.properties| length] |= . + { "name": "EMBA:sbom:source_location:'"$((lJQ_ELEMENTS + 1))"':additional_source_path", "value": "'"${lBINARY}"'" }' "${lDUP_CHECK_FILE}" >"${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp"
+        lJQ_NEW_ELEMENTS=$((lJQ_ELEMENTS + 1))
+        # jq '.properties[.properties| length] |= . + { "name": "EMBA:sbom:source_location:'"$((lJQ_ELEMENTS + 1))"':additional_source_path", "value": "'"${lBINARY}"'" }' \
+        # "${lDUP_CHECK_FILE}" >"${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp"
+
+        jq --arg name "EMBA:sbom:source_location:${lJQ_NEW_ELEMENTS}:additional_source_path" \
+          --arg value "${lBINARY}" \
+          '.properties[.properties | length] |= . + { "name": $name, "value": $value }' \
+          "${lDUP_CHECK_FILE}" >"${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp"
+
         if ! [[ -f "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" ]]; then
           continue
         fi
@@ -163,9 +223,17 @@ build_sbom_json_hashes_arr() {
         # on the 2nd case we also add this different version to the properties
         if [[ "${lAPP_VERS}" != "${lDUP_CHECK_VERS}" ]]; then
           write_log "[*] Version difference detected - merging ${lAPP_NAME} - ${lAPP_VERS} / ${lDUP_CHECK_VERS}" "${SBOM_LOG_PATH}"/duplicates.txt
-          jq '.properties[.properties| length] |= . + { "name": "EMBA:sbom:version:'"$((lJQ_ELEMENTS + 2))"':additional_version_identified", "value": "'"${lAPP_VERS}"'" }' "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" >"${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp1"
+          # jq '.properties[.properties| length] |= . + { "name": "EMBA:sbom:version:'"$((lJQ_ELEMENTS + 2))"':additional_version_identified", "value": "'"${lAPP_VERS}"'" }' "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" >"${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp1"
+          lJQ_NEW_ELEMENTS=$((lJQ_ELEMENTS + 2))
+          jq --arg name "EMBA:sbom:version:${lJQ_NEW_ELEMENTS}:additional_version_identified" \
+            --arg value "${lAPP_VERS}" \
+            '.properties[.properties | length] |= . + { "name": $name, "value": $value }' \
+            "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" >"${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp1"
+
           mv "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp1" "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" 2>/dev/null || true
         fi
+
+        sbom_add_merge_property "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" "${lMERGE_PROPERTY}"
 
         # extract the confidence level from the json and compare it to our current level:
         local lCONFIDENCE_LEVEL_JSON=""
@@ -182,6 +250,7 @@ build_sbom_json_hashes_arr() {
           fi
         fi
         mv "${lDUP_CHECK_FILE/\.json/}_${lDUP_RAND_ID}.tmp" "${lDUP_CHECK_FILE}" 2>/dev/null || true
+        sbom_component_unlock
         return 1
       fi
     done
@@ -234,9 +303,7 @@ build_sbom_json_component_arr() {
   if [[ -n "${lAPP_VERS}" ]] && [[ "${lAPP_VERS}" == "NA" ]]; then
     lAPP_VERS=""
   fi
-  if [[ -n "${lAPP_LIC}" ]] && [[ "${lAPP_LIC}" == "NA" || "${lAPP_LIC}" == "null" || "${lAPP_LIC}" == "unknown" ]]; then
-    lAPP_LIC_ARR=()
-  else
+  if [[ -n "${lAPP_LIC}" && "${lAPP_LIC}" != "NA" && "${lAPP_LIC}" != "null" && "${lAPP_LIC}" != "unknown" ]]; then
     lAPP_LIC_ARR+=("name=${lAPP_LIC}")
   fi
   if [[ -n "${lCPE_IDENTIFIER}" ]] && [[ "${lCPE_IDENTIFIER}" == "NA" ]]; then
@@ -271,11 +338,11 @@ build_sbom_json_component_arr() {
   #       Re-enable when the EMBA SBOM is fully supported by Dependency Track.
   if [[ "${SBOM_INCLUDE_LICENSE:-false}" == "true" ]] && [[ "${#lAPP_LIC_ARR[@]}" -gt 0 ]]; then
     local lTMP_IDENTIFIER="${RANDOM}"
-    [[ ! -d "${TMP_DIR}" ]] && mkdir -p "${TMP_DIR}"
+    [[ ! -d "${TMP_DIR}" ]] && mkdir -p -- "${TMP_DIR}"
     # we should not work with the tmp file trick but otherwise jo does not handle our json correctly
     jo -p license="$(jo -n "${lAPP_LIC_ARR[@]}")" >"${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json
     lCOMPONENT_ARR+=("licenses=$(jo -a :"${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json)")
-    rm "${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json || true
+    rm -- "${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json || true
   fi
   lCOMPONENT_ARR+=("scope=${lAPP_SCOPE}")
   lCOMPONENT_ARR+=("cpe=${lCPE_IDENTIFIER}")
@@ -287,10 +354,11 @@ build_sbom_json_component_arr() {
   lCOMPONENT_ARR+=("description=${lAPP_DESC_NEW//\ /%SPACE%}")
 
   if [[ ! -d "${SBOM_LOG_PATH}" ]]; then
-    mkdir "${SBOM_LOG_PATH}" 2>/dev/null || true
+    mkdir -- "${SBOM_LOG_PATH}" 2>/dev/null || true
   fi
 
   jo -n -- "${lCOMPONENT_ARR[@]}" >"${SBOM_LOG_PATH}/${lPACKAGING_SYSTEM}_${lAPP_NAME}_${SBOM_COMP_BOM_REF:-NA}.json"
+  sbom_component_unlock
 
   # we can unset it here again
   unset HASHES_ARR
@@ -341,7 +409,8 @@ build_purl_identifier() {
     lPURL_IDENTIFIER+="?arch=${lAPP_ARCH//\ /-}"
   fi
   if [[ "${lOS_IDENTIFIED}" != "generic" && "${lOS_IDENTIFIED}" != *"-based" ]]; then
-    if [[ -n "${lAPP_ARCH}" ]]; then
+    # ?arch= is only added for a known architecture - otherwise distro is the first qualifier
+    if [[ -n "${lAPP_ARCH}" && "${lAPP_ARCH}" != "NA" ]]; then
       lPURL_IDENTIFIER+="&"
     else
       lPURL_IDENTIFIER+="?"
@@ -355,6 +424,7 @@ distri_check() {
   # quick check for distribution
   local lOS_RELEASE_ARR=()
   local lOS_RELEASE_FILE=""
+  local lOS_ID=""
   local lOS_IDENTIFIED=""
   local lOS_VERS_IDENTIFIED=""
 
@@ -362,11 +432,13 @@ distri_check() {
   # Todo: If this check failes we can use further tests like lsb-release or motd
   mapfile -t lOS_RELEASE_ARR < <(find "${FIRMWARE_PATH}" "${EXCL_FIND[@]}" -xdev -iwholename "*/etc/os-release" || true)
   for lOS_RELEASE_FILE in "${lOS_RELEASE_ARR[@]}"; do
-    lOS_IDENTIFIED=$(grep "^ID=" "${lOS_RELEASE_FILE}" || true)
-    lOS_IDENTIFIED=${lOS_IDENTIFIED//ID=/}
+    lOS_ID=$(grep "^ID=" "${lOS_RELEASE_FILE}" || true)
+    lOS_ID=${lOS_ID#ID=}
+    lOS_ID=${lOS_ID//\"/}
+    [[ -z "${lOS_ID}" ]] && continue
     lOS_VERS_IDENTIFIED=$(grep "^VERSION_ID=" "${lOS_RELEASE_FILE}" || true)
     lOS_VERS_IDENTIFIED=${lOS_VERS_IDENTIFIED//VERSION_ID=/}
-    lOS_IDENTIFIED+="-${lOS_VERS_IDENTIFIED}"
+    lOS_IDENTIFIED="${lOS_ID}-${lOS_VERS_IDENTIFIED}"
     lOS_IDENTIFIED=${lOS_IDENTIFIED//\"/}
     lOS_IDENTIFIED=${lOS_IDENTIFIED,,}
     # if it looks like an os then we are happy for now :)

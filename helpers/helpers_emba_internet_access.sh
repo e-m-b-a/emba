@@ -24,7 +24,7 @@ kernel_downloader() {
   local LOG_FILE="${LOG_PATH_MODULE}/kernel_downloader.log"
 
   if ! [[ -d "${lKERNEL_ARCH_PATH}" ]]; then
-    mkdir -p "${lKERNEL_ARCH_PATH}"
+    mkdir -p -- "${lKERNEL_ARCH_PATH}"
   fi
 
   # we wait until the s24 module is finished and hopefully shows us a kernel version
@@ -36,7 +36,7 @@ kernel_downloader() {
     fi
   done
   if [[ -f "${LOG_DIR}"/"${MAIN_LOG_FILE}" ]]; then
-    while [[ $(grep -c S24_kernel_bin_identifier "${LOG_DIR}"/"${MAIN_LOG_FILE}") -lt 2 ]]; do
+    while [[ $(grep -c S24_kernel_bin_identifier "${LOG_DIR}"/"${MAIN_LOG_FILE}" || true) -lt 2 ]]; do
       sleep 1
       if check_emba_ended; then
         # as this is a threaded fct we can just exit it.
@@ -46,7 +46,7 @@ kernel_downloader() {
   fi
 
   if ! [[ -d "${LOG_PATH_MODULE}" ]]; then
-    mkdir -p "${LOG_PATH_MODULE}"
+    mkdir -p -- "${LOG_PATH_MODULE}"
   fi
   # now we should have a csv log with a kernel version:
   if ! [[ -f "${S24_CSV_LOG}" ]]; then
@@ -66,10 +66,15 @@ kernel_downloader() {
     local lKERNEL_DETAILS_TMP_ARCH=""
     local lKERNEL_DETAILS_TMP_END=""
 
-    lKERNEL_DETAILS_TMP_FILE="${lKERNEL_DETAILS_TMP_ENTRY%%;*}"                     # field 1
+    lKERNEL_DETAILS_TMP_FILE="${lKERNEL_DETAILS_TMP_ENTRY%%;*}" # field 1
+    lKERNEL_DETAILS_TMP_FILE=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_FILE}")
     lKERNEL_DETAILS_TMP_VERSION=$(cut -d ';' -f2 <<<"${lKERNEL_DETAILS_TMP_ENTRY}") # field 2
-    lKERNEL_DETAILS_TMP_ARCH=$(cut -d ';' -f7 <<<"${lKERNEL_DETAILS_TMP_ENTRY}")    # field 7
-    lKERNEL_DETAILS_TMP_END=$(cut -d ';' -f8 <<<"${lKERNEL_DETAILS_TMP_ENTRY}")     # field 8
+    lKERNEL_DETAILS_TMP_VERSION=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_VERSION}")
+    lKERNEL_DETAILS_TMP_ARCH=$(cut -d ';' -f7 <<<"${lKERNEL_DETAILS_TMP_ENTRY}") # field 7
+    lKERNEL_DETAILS_TMP_ARCH=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_ARCH}")
+    lKERNEL_DETAILS_TMP_END=$(cut -d ';' -f8 <<<"${lKERNEL_DETAILS_TMP_ENTRY}") # field 8
+    lKERNEL_DETAILS_TMP_END=$(sanitize_shell_input "${lKERNEL_DETAILS_TMP_END}")
+
     if [[ -z "${lKERNEL_DETAILS_TMP_VERSION}" ]]; then
       continue
     fi
@@ -77,8 +82,9 @@ kernel_downloader() {
   done
 
   for lK_VERSION in "${lK_VERSIONS_ARR[@]}"; do
+    lK_VERSION=$(sanitize_shell_input "${lK_VERSION}")
     print_output "[*] $(print_date) - Checking download of kernel version ${ORANGE}${lK_VERSION}${NC}"
-    local lK_VER_DOWNLOAD=""
+    local lK_VER_DOWNLOAD_PATH=""
     local lK_VER_1st=""
     local lK_VER_2nd=""
     # local K_VER_3rd=""
@@ -89,36 +95,45 @@ kernel_downloader() {
     # K_VER_3rd=$(echo "${lK_VERSION}" | cut -d. -f3)
 
     # prepare the path in the URL:
+    # sub dirs are v1.0/ ... v2.6/, v3.0/ and since 3.x v3.x/, v4.x/, v5.x/, v6.x/, ...
+    # v1.0, v1.1 ...
     if [[ "${lK_VER_1st}" -lt 3 ]]; then
-      lK_VER_DOWNLOAD="${lK_VER_1st}"".""${lK_VER_2nd}"
+      lK_VER_DOWNLOAD_PATH="${lK_VER_1st}.${lK_VER_2nd}"
+    # v3.0
     elif [[ "${lK_VER_1st}" -eq 3 && "${lK_VER_2nd}" -eq 0 ]]; then
-      lK_VER_DOWNLOAD="${lK_VER_1st}"".""${lK_VER_2nd}"
+      lK_VER_DOWNLOAD_PATH="${lK_VER_1st}.${lK_VER_2nd}"
+    # v3.x, v4.x
     else
-      lK_VER_DOWNLOAD="${lK_VER_1st}"".x"
+      lK_VER_DOWNLOAD_PATH="${lK_VER_1st}.x"
     fi
 
     # prepare the download filename:
-    if [[ "${lK_VERSION}" == *".0" ]]; then
+    # if [[ "${lK_VERSION}" == *".0" ]]; then
+    if [[ "${lK_VERSION}" =~ ^[0-9]\.[0-9]+\.0$ ]]; then
       # for download we need to modify versions like 3.1.0 to 3.1
       lK_VERSION=${lK_VERSION%.0}
     fi
 
+    local lK_FILE="linux-${lK_VERSION}.tar.gz"
+    # local lDOWNLOAD_URL="https://mirrors.edge.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
+    local lDOWNLOAD_URL="https://cdn.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
+
     # we check if the sources archive is already available and is a valid tgz file:
-    if ! [[ -f "${lKERNEL_ARCH_PATH}"/linux-"${lK_VERSION}".tar.gz ]] || ! gunzip -t "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION}.tar.gz" >/dev/null 2>&1; then
-      print_output "[*] $(print_date) - Kernel download for version ${ORANGE}${lK_VERSION}${NC}"
+    if ! [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]] || ! gunzip -t "${lKERNEL_ARCH_PATH}/${lK_FILE}" >/dev/null 2>&1; then
+      print_output "[*] $(print_date) - Kernel download for version ${ORANGE}${lK_VERSION}${NC} from ${ORANGE}${lDOWNLOAD_URL}${NC}"
 
       if ! [[ -d "${TMP_DIR}" ]]; then
-        mkdir -p "${TMP_DIR}"
+        mkdir -p -- "${TMP_DIR}"
       fi
 
       disable_strict_mode "${STRICT_MODE}" 0
-      wget -q --output-file="${TMP_DIR}"/wget.log https://mirrors.edge.kernel.org/pub/linux/kernel/v"${lK_VER_DOWNLOAD}"/linux-"${lK_VERSION}".tar.gz -O "${lKERNEL_ARCH_PATH}"/linux-"${lK_VERSION}".tar.gz
+      wget -q -o "${TMP_DIR}"/wget.log --timeout=30 "${lDOWNLOAD_URL}" -O "${lKERNEL_ARCH_PATH}/${lK_FILE}"
       local lD_RETURN="$?"
       enable_strict_mode "${STRICT_MODE}" 0
 
       if [[ -f "${TMP_DIR}"/wget.log ]]; then
         tee -a "${LOG_FILE}" <"${TMP_DIR}"/wget.log || true
-        rm "${TMP_DIR}"/wget.log
+        rm -- "${TMP_DIR}"/wget.log
       fi
       # if we have a non zero return something failed and we need to communicate this to the container modules (s26) which
       # checks for the file "${TMP_DIR}"/linux_download_failed. If this file is available it stops waiting for the kernel
@@ -127,19 +142,19 @@ kernel_downloader() {
         print_output "[-] $(print_date) - Kernel download for version ${ORANGE}${lK_VERSION}${NC} failed"
 
         echo "failed" >"${TMP_DIR}"/linux_download_failed
-        if [[ -f "${lKERNEL_ARCH_PATH}"/linux-"${lK_VERSION}".tar.gz ]]; then
-          rm "${lKERNEL_ARCH_PATH}"/linux-"${lK_VERSION}".tar.gz
+        if [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]]; then
+          rm -- "${lKERNEL_ARCH_PATH}/${lK_FILE}"
         fi
       fi
     else
       print_output "[*] $(print_date) - Kernel sources of version ${ORANGE}${lK_VERSION}${NC} already available"
     fi
 
-    if ! [[ -f "${lKERNEL_ARCH_PATH}"/linux-"${lK_VERSION}".tar.gz ]]; then
+    if ! [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]]; then
       print_output "[-] $(print_date) - Kernel sources not available ..."
       continue
     fi
-    if ! file "${lKERNEL_ARCH_PATH}"/linux-"${lK_VERSION}".tar.gz | grep -q "gzip compressed data"; then
+    if ! file "${lKERNEL_ARCH_PATH}/${lK_FILE}" | grep -q "gzip compressed data"; then
       print_output "[-] $(print_date) - Kernel sources not available ..."
       continue
     fi

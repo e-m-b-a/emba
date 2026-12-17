@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description: Multiple useful helpers
 
@@ -25,7 +26,7 @@ run_web_reporter_mod_name() {
   local lLOG_FILES_ARR=()
   local lLOG_FILE=""
 
-  if [[ ${HTML} -eq 1 ]]; then
+  if [[ "${HTML}" -eq 1 ]]; then
     # usually we should only find one file:
     mapfile -t lLOG_FILES_ARR < <(find "${LOG_DIR}" -maxdepth 1 -type f -iname "${lMOD_NAME}*.txt" | sort)
     for lLOG_FILE in "${lLOG_FILES_ARR[@]}"; do
@@ -51,18 +52,18 @@ parse_markdown_to_emba_txt() {
   local lEMBA_TXT_LOG="${2:-}"
   # how many # signs are used for the first headline
   local lHEADLINE_STARTER="${3:-1}"
-  [[ -z "${lEMBA_TXT_LOG}" ]] && lEMBA_TXT_LOG="${lMD_LOG//\.md/\.txt}"
+  [[ -z "${lEMBA_TXT_LOG}" ]] && lEMBA_TXT_LOG="${lMD_LOG%.md}.txt"
   [[ ! -f "${lEMBA_TXT_LOG}" ]] && touch "${lEMBA_TXT_LOG}"
 
   local lMD_LINE=""
   local lSTORED_IFS="${IFS}"
 
   IFS='' # nosemgrep
-  while read -r lMD_LINE; do
+  while read -r lMD_LINE || [[ -n "${lMD_LINE}" ]]; do
     if [[ "${lMD_LINE}" =~ ^#{$((lHEADLINE_STARTER + 1))}.* ]]; then
       # other headlines -> sub-module-titles
-      # remove the # signs
-      lMD_LINE="${lMD_LINE//#/}"
+      # remove leading # signs
+      lMD_LINE="${lMD_LINE#"${lMD_LINE%%[!#]*}"}"
       lMD_LINE="${lMD_LINE#\ }"
       sub_module_title "${lMD_LINE}" "${lEMBA_TXT_LOG}"
     elif [[ "${lMD_LINE}" =~ ^#{${lHEADLINE_STARTER}}\ .* ]]; then
@@ -93,10 +94,14 @@ wait_for_pid() {
     while [[ -e /proc/"${lPID}" ]]; do
       # print_debug "[*] wait pid protection - running pid: ${lPID}" "no_log"
       print_dot
+      # zombie-skip: stop waiting on a reaped zombie
+      if grep -q "^State:.*Z" "/proc/${lPID}/status" 2>/dev/null; then break; fi
       # if S115 is running we have to kill old qemu processes
-      if [[ -f "${LOG_DIR}/${MAIN_LOG_FILE}" ]] && [[ $(grep -i -c S115_ "${LOG_DIR}/${MAIN_LOG_FILE}") -gt 0 && -v QRUNTIME ]]; then
+      if [[ -f "${LOG_DIR}/${MAIN_LOG_FILE}" ]] && [[ $(grep -i -c S115_ "${LOG_DIR}/${MAIN_LOG_FILE}" || true) -gt 0 && -v QRUNTIME ]]; then
         killall -9 --quiet --older-than "${QRUNTIME}" -r .*qemu-.*-sta.* || true
       fi
+      # explicit sleep to avoid busy-spinning
+      sleep 1
     done
   done
 }
@@ -135,12 +140,12 @@ max_pids_protection() {
 }
 
 check_emba_ended() {
-  if grep -q "Test ended" "${LOG_DIR}/${MAIN_LOG_FILE}"; then
-    # EMBA is already finished
-    return 0
-  fi
   if ! [[ -d "${LOG_DIR}" ]]; then
     # this usually happens if we automate analysis and remove the logging directory while this module was not finished at all
+    return 0
+  fi
+  if [[ -f "${LOG_DIR}/${MAIN_LOG_FILE}" ]] && grep -q "Test ended" "${LOG_DIR}/${MAIN_LOG_FILE}"; then
+    # EMBA is already finished
     return 0
   fi
   return 1
@@ -180,13 +185,13 @@ cleaner() {
   # additionally we need to check some variable from a running EMBA instance
   # otherwise the unmounter runs crazy in some corner cases
   if [[ -f "${LOG_DIR}"/"${MAIN_LOG_FILE}" && "${#FILE_ARR[@]}" -gt 0 ]]; then
-    if [[ $(grep -i -c S115 "${LOG_DIR}"/"${MAIN_LOG_FILE}") -eq 1 ]]; then
+    if [[ $(grep -i -c S115 "${LOG_DIR}"/"${MAIN_LOG_FILE}" || true) -eq 1 ]]; then
 
       print_output "[*] $(print_date) - Terminating qemu processes - check it with ps" "no_log"
       killall -9 --quiet -r .*qemu-.*-sta.* >/dev/null || true
       print_output "[*] $(print_date) - Cleaning the emulation environment\\n" "no_log"
-      find "${FIRMWARE_PATH_CP}" -xdev -iname "qemu*static" -exec rm {} \; 2>/dev/null || true
-      find "${LOG_DIR}/s115_usermode_emulator" -xdev -iname "qemu*static" -exec rm {} \; 2>/dev/null || true
+      find "${FIRMWARE_PATH_CP}" -xdev -iname "qemu*static" -exec rm -- {} \; 2>/dev/null || true
+      find "${LOG_DIR}/s115_usermode_emulator" -xdev -iname "qemu*static" -exec rm -- {} \; 2>/dev/null || true
 
       print_output "[*] $(print_date) - Umounting proc, sys and run" "no_log"
       local lCHECK_MOUNTS_ARR=()
@@ -201,11 +206,11 @@ cleaner() {
 
       if [[ -d "${LOG_DIR}/s115_usermode_emulator/firmware" ]]; then
         print_output "[*] $(print_date) - Removing emulation directory ${ORANGE}${LOG_DIR}/s115_usermode_emulator/firmware${NC}" "no_log"
-        rm -r "${LOG_DIR}/s115_usermode_emulator/firmware" || true
+        rm -r -- "${LOG_DIR}/s115_usermode_emulator/firmware" || true
       fi
     fi
 
-    if [[ $(grep -i -c S120 "${LOG_DIR}"/"${MAIN_LOG_FILE}") -eq 1 ]]; then
+    if [[ $(grep -i -c S120 "${LOG_DIR}"/"${MAIN_LOG_FILE}" || true) -eq 1 ]]; then
       print_output "[*] $(print_date) - Terminating cwe-checker processes - check it with ps" "no_log"
       killall -9 --quiet -r .*cwe_checker.* >/dev/null || true
     fi
@@ -216,7 +221,7 @@ cleaner() {
       if [[ "${SYS_ONLINE:-0}" -eq 1 ]] || [[ $(grep -i -c L10 "${LOG_DIR}"/"${MAIN_LOG_FILE}") -gt 0 ]]; then
         print_output "[*] $(print_date) - Resetting system emulation environment" "no_log"
         stopping_emulation_process
-        reset_network_emulation 2
+        reset_network_emulation "${IMAGE_NAME:-NA}" 2
       fi
     fi
   fi
@@ -265,16 +270,16 @@ cleaner() {
   fi
 
   if [[ -f "${LOG_DIR}"/print_running_modules.pid ]]; then
-    rm "${LOG_DIR}"/print_running_modules.pid >/dev/null || true
+    rm -- "${LOG_DIR}"/print_running_modules.pid >/dev/null || true
   fi
   if [[ -f "${LOG_DIR}"/emba_error.log ]]; then
     if ! [[ -s "${LOG_DIR}"/emba_error.log ]]; then
-      rm "${LOG_DIR}"/emba_error.log >/dev/null || true
+      rm -- "${LOG_DIR}"/emba_error.log >/dev/null || true
     fi
   fi
 
   if [[ "${IN_DOCKER}" -eq 0 ]] && [[ -d "${TMP_DIR}" ]]; then
-    rm -r "${TMP_DIR}" 2>/dev/null || true
+    rm -r -- "${TMP_DIR}" 2>/dev/null || true
   fi
   export CLEANED=1
   if [[ "${lINTERRUPT_CLEAN}" -eq 1 ]]; then
@@ -299,26 +304,38 @@ emba_updater() {
 
   if [[ -d "${EXT_DIR}"/EPSS-data ]]; then
     print_output "[*] EMBA update - EPSS database update" "no_log"
-    cd "${EXT_DIR}"/EPSS-data || (print_output "[-] WARNING: Can't update EPSS database" "no_log" && exit 1)
+    cd "${EXT_DIR}"/EPSS-data || {
+      print_output "[-] WARNING: Can't update EPSS database" "no_log"
+      exit 1
+    }
     if [[ -d ./.git ]]; then
       timeout "${lUPDATE_TIMEOUT}" git pull
     else
       print_output "[-] WARNING: Can't update EPSS database" "no_log"
     fi
-    cd "${lHOME_DIR}" || (print_output "[-] WARNING: Can't update EPSS database" "no_log" && exit 1)
+    cd "${lHOME_DIR}" || {
+      print_output "[-] WARNING: Can't update EPSS database" "no_log"
+      exit 1
+    }
   else
     print_output "[-] WARNING: Can't update EPSS database" "no_log"
   fi
 
   if [[ -d "${NVD_DIR}" ]]; then
     print_output "[*] EMBA update - CVE database update" "no_log"
-    cd "${NVD_DIR}" || (print_output "[-] WARNING: Can't update CVE database" "no_log" && exit 1)
+    cd "${NVD_DIR}" || {
+      print_output "[-] WARNING: Can't update CVE database" "no_log"
+      exit 1
+    }
     if [[ -d ./.git ]]; then
       timeout "${lUPDATE_TIMEOUT}" git pull
     else
       print_output "[-] WARNING: Can't update CVE database" "no_log"
     fi
-    cd "${lHOME_DIR}" || (print_output "[-] WARNING: Can't update CVE database" "no_log" && exit 1)
+    cd "${lHOME_DIR}" || {
+      print_output "[-] WARNING: Can't update CVE database" "no_log"
+      exit 1
+    }
   else
     print_output "[-] WARNING: Can't update CVE database" "no_log"
   fi
@@ -361,7 +378,7 @@ restore_permissions() {
     lORIG_UID="$(grep "UID" "${BASIC_DATA_LOG_DIR}"/orig_user.log | awk '{print $2}')"
     lORIG_GID="$(grep "GID" "${BASIC_DATA_LOG_DIR}"/orig_user.log | awk '{print $2}')"
     chown "${lORIG_UID}":"${lORIG_GID}" "${LOG_DIR}" -R || true
-    # rm "${BASIC_DATA_LOG_DIR}"/orig_user.log || true
+    # rm -- "${BASIC_DATA_LOG_DIR}"/orig_user.log || true
   fi
 }
 
@@ -370,7 +387,12 @@ backup_var() {
   local lVAR_VALUE="${2:-}"
   local lBACKUP_FILE="${LOG_DIR}""/backup_vars.log"
 
-  echo "export ${lVAR_NAME}=\"${lVAR_VALUE}\"" >>"${lBACKUP_FILE}"
+  # echo "export ${lVAR_NAME}=\"${lVAR_VALUE}\"" >>"${lBACKUP_FILE}"
+  lVAR_VALUE="${lVAR_VALUE//\\/\\\\}"
+  lVAR_VALUE="${lVAR_VALUE//\"/\\\"}"
+  lVAR_VALUE="${lVAR_VALUE//\$/\\\$}"
+  lVAR_VALUE="${lVAR_VALUE//\`/\\\`}"
+  printf 'export %s="%s"\n' "${lVAR_NAME}" "${lVAR_VALUE}" >>"${lBACKUP_FILE}"
 }
 
 module_wait() {
@@ -404,7 +426,7 @@ module_wait() {
 
 store_kill_pids() {
   local lPID="${1:-}"
-  ! [[ -d "${TMP_DIR}" ]] && mkdir -p "${TMP_DIR}"
+  ! [[ -d "${TMP_DIR}" ]] && mkdir -p -- "${TMP_DIR}"
   if [[ "${IN_DOCKER}" -eq 0 ]]; then
     echo "${lPID}" >>"${TMP_DIR}"/EXIT_KILL_PIDS.log || true
   fi

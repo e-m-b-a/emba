@@ -57,7 +57,6 @@ L10_system_emulation() {
     local lR_PATH_CNT=1
     local lIP_ADDRESS=""
     export R_PATH=""
-    export MIN_TCP_SERV=2
     ### export IP_ADDRESS_=""
 
     # if we have a supported arch we move on with out emulation attempt
@@ -73,14 +72,14 @@ L10_system_emulation() {
       find "${LOG_PATH_MODULE}" -name "run.sh" --delete 2>/dev/null || true
 
       # handling restarted scans with old emulation processes:
-      if [[ -f "${L10_SYS_EMU_RESULTS}" ]] && grep -q "L10_system_emulation finished" "${LOG_DIR}"/emba.log; then
+      if [[ -f "${L10_CSV_LOG}" ]] && grep -q "L10_system_emulation finished" "${LOG_DIR}"/emba.log; then
         print_ln
         print_output "[*] Found finished emulation process - trying to recover old emulation process"
 
-        lEMULATION_ENTRY="$(grep "TCP ok" "${L10_SYS_EMU_RESULTS}" | sort -k 7 -t ';' | tail -1)"
-        lIP_ADDRESS=$(grep "TCP ok" "${L10_SYS_EMU_RESULTS}" | sort -k 7 -t ';' | tail -1 | cut -d\; -f9 | awk '{print $3}')
-        lIMAGE_DIR="$(grep "TCP ok" "${L10_SYS_EMU_RESULTS}" | sort -k 7 -t ';' | tail -1 | cut -d\; -f11)"
-        ARCHIVE_PATH="${OLD_LOG_DIR}""/""${lIMAGE_DIR}"
+        lEMULATION_ENTRY="$(grep "TCP ok" "${L10_CSV_LOG}" | sort -k 7 -t ';' | tail -1)"
+        lIP_ADDRESS=$(grep "TCP ok" "${L10_CSV_LOG}" | sort -k 7 -t ';' | tail -1 | cut -d\; -f9 | awk '{print $3}')
+        lIMAGE_DIR="$(grep "TCP ok" "${L10_CSV_LOG}" | sort -k 7 -t ';' | tail -1 | cut -d\; -f11)"
+        ARCHIVE_PATH="${OLD_LOG_DIR}/${lIMAGE_DIR}"
 
         print_output "[*] Recovered IP address: ${ORANGE}${lIP_ADDRESS}${NC}"
         print_output "[*] Recovered IMAGE_DIR: ${ORANGE}${lIMAGE_DIR}${NC}"
@@ -88,6 +87,7 @@ L10_system_emulation() {
 
         if [[ -v ARCHIVE_PATH ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]]; then
           IMAGE_NAME="$(tr ' ' '\n' <"${ARCHIVE_PATH}"/run.sh | grep -o "file=.*" | cut -d '/' -f2)"
+          IMAGE_NAME="${IMAGE_NAME//[^a-zA-Z0-9_.-]/_}"
           print_output "[*] Identified IMAGE_NAME: ${ORANGE}${IMAGE_NAME}${NC}" "no_log"
           print_output "[+] Startup script (run.sh) found in old logs ... restarting emulation process now"
           mapfile -t HOSTNETDEV_ARR < <(grep "ip link set.*up" "${ARCHIVE_PATH}"/run.sh | awk '{print $4}' | sort -u)
@@ -135,7 +135,7 @@ L10_system_emulation() {
               lARCH_END+="hf"
             fi
 
-            if [[ "${lARCH_END}" == "armbe"* ]] || [[ "${lARCH_END}" == "mips64r2"* ]] || [[ "${lARCH_END}" == "mips64_3"* ]]; then
+            if [[ "${lARCH_END}" == "armbe"* ]] || [[ "${lARCH_END}" == "mips64r2"* ]] || [[ "${lARCH_END}" == "mips64_iii"* ]]; then
               print_output "[-] Found NOT supported architecture ${ORANGE}${lARCH_END}${NC}"
               [[ -f "${P99_LOG}" ]] && write_link "p99"
               print_output "[-] Please open a new issue here: https://github.com/e-m-b-a/emba/issues"
@@ -154,7 +154,7 @@ L10_system_emulation() {
             main_emulation "${R_PATH}" "${lARCH_END}"
 
             if [[ -d "${MNT_POINT}" ]]; then
-              rm -r "${MNT_POINT}" || true
+              rm -r -- "${MNT_POINT}" || true
             fi
 
             if [[ "${SYS_ONLINE}" -eq 1 ]] && [[ "${TCP}" == "ok" ]]; then
@@ -180,14 +180,14 @@ L10_system_emulation() {
     fi
   fi
 
-  if [[ "${lMODULE_END}" -ne 0 ]] && [[ -f "${L10_SYS_EMU_RESULTS}" ]]; then
-    if [[ $(grep -c "TCP ok" "${L10_SYS_EMU_RESULTS}" || true) -gt 0 ]]; then
+  if [[ "${lMODULE_END}" -ne 0 ]] && [[ -f "${L10_CSV_LOG}" ]]; then
+    if [[ $(grep -c "TCP ok" "${L10_CSV_LOG}" || true) -gt 0 ]]; then
       print_ln
       print_output "[+] Identified the following system emulation results (with running network services):"
       export HOSTNETDEV_ARR=()
       local lIMAGE_DIR=""
       local lSYS_EMUL_POS_ENTRY=""
-      lSYS_EMUL_POS_ENTRY="$(grep "TCP ok" "${L10_SYS_EMU_RESULTS}" | sort -t ';' -k7 -n -r | head -1 || true)"
+      lSYS_EMUL_POS_ENTRY="$(grep "TCP ok" "${L10_CSV_LOG}" | sort -t ';' -k7 -n -r | head -1 || true)"
       print_output "$(indent "$(orange "${lSYS_EMUL_POS_ENTRY}")")"
 
       lIP_ADDRESS=$(echo "${lSYS_EMUL_POS_ENTRY}" | grep "TCP ok" | sort -k 7 -t ';' | tail -1 | cut -d\; -f9 | awk '{print $3}')
@@ -201,6 +201,7 @@ L10_system_emulation() {
 
       if [[ -v ARCHIVE_PATH ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]]; then
         IMAGE_NAME="$(tr ' ' '\n' <"${ARCHIVE_PATH}"/run.sh | grep -o "file=.*" | cut -d '/' -f2)"
+        IMAGE_NAME="${IMAGE_NAME//[^a-zA-Z0-9_.-]/_}"
         print_output "[*] Identified IMAGE_NAME: ${ORANGE}${IMAGE_NAME}${NC}" "no_log"
         print_output "[+] Identified emulation startup script (run.sh) in ARCHIVE_PATH ... starting emulation process for further analysis" "no_log"
         print_ln
@@ -239,7 +240,7 @@ check_bmc_supermicro() {
 }
 
 print_system_emulation_results() {
-  if [[ -f "${L10_SYS_EMU_RESULTS}" ]]; then
+  if [[ -f "${L10_CSV_LOG}" ]]; then
     sub_module_title "System emulation results"
     print_output "EMBA was able to identify the following system emulation results:"
     print_ln
@@ -253,7 +254,7 @@ print_system_emulation_results() {
       else
         print_output "[*] ${lEMU_RES}"
       fi
-    done <"${L10_SYS_EMU_RESULTS}"
+    done <"${L10_CSV_LOG}"
   fi
 }
 
@@ -278,7 +279,7 @@ cleanup_tap() {
   mapfile -t lTAP_CLEAN_ARR < <(ifconfig | grep tap | cut -d: -f1 || true)
   for lTAP_TO_CLEAN in "${lTAP_CLEAN_ARR[@]}"; do
     print_output "[*] Cleaning up TAP interface ${lTAP_TO_CLEAN}"
-    tunctl -d "${lTAP_TO_CLEAN}" || print_error "[-] Error in tap cleanup"
+    ip tuntap del dev "${lTAP_TO_CLEAN}" mode tap || print_error "[-] Error in tap cleanup"
   done
 }
 
@@ -296,12 +297,13 @@ create_emulation_filesystem() {
   export DEVICE="NA"
   export IMAGE_NAME=""
   IMAGE_NAME="$(basename "${lROOT_PATH}")_${lARCH_END}-${RANDOM}"
+  IMAGE_NAME="${IMAGE_NAME//[^a-zA-Z0-9_.-]/_}"
 
   export MNT_POINT="${LOG_PATH_MODULE}/emulation_tmp_fs_EMBA"
   if [[ -d "${MNT_POINT}" ]]; then
     MNT_POINT="${MNT_POINT}"-"${RANDOM}"
   fi
-  mkdir "${MNT_POINT}" || true
+  mkdir -- "${MNT_POINT}" || true
 
   print_output "[*] Create Qemu filesystem for emulation - ${lROOT_PATH}.\\n"
   lIMAGE_SIZE="$(du -b --max-depth=0 "${lROOT_PATH}" | awk '{print $1}')"
@@ -310,7 +312,7 @@ create_emulation_filesystem() {
   print_output "[*] Size of filesystem for emulation - ${ORANGE}${lIMAGE_SIZE}${NC}.\\n"
   print_output "[*] Name of filesystem for emulation - ${ORANGE}${IMAGE_NAME}${NC}.\\n"
   qemu-img create -f raw "${LOG_PATH_MODULE}/${IMAGE_NAME}" "${lIMAGE_SIZE}"
-  chmod a+rw "${LOG_PATH_MODULE}/${IMAGE_NAME}"
+  chmod 600 "${LOG_PATH_MODULE}/${IMAGE_NAME}"
 
   print_output "[*] Creating Partition Table"
   echo -e "o\nn\np\n1\n\n\nw" | /sbin/fdisk "${LOG_PATH_MODULE}/${IMAGE_NAME}"
@@ -340,14 +342,23 @@ create_emulation_filesystem() {
 
   print_output "[*] Creating Filesystem"
   sync
-  mkfs.ext2 "${DEVICE}" || (print_output "[-] Error in filesystem creation" && return)
+  mkfs.ext2 "${DEVICE}" || {
+    print_output "[-] Error in filesystem creation"
+    return
+  }
 
   print_output "[*] Mounting QEMU Image Partition 1 to ${ORANGE}${MNT_POINT}${NC}"
-  mount "${DEVICE}" "${MNT_POINT}" || (print_output "[-] Error in mounting the filesystem" && return)
+  mount "${DEVICE}" "${MNT_POINT}" || {
+    print_output "[-] Error in mounting the filesystem"
+    return
+  }
 
   if mount | grep -q "${MNT_POINT}"; then
     print_output "[*] Copy extracted root filesystem to new QEMU image"
-    cp -prf "${lROOT_PATH}"/* "${MNT_POINT}"/ || (print_output "[-] Warning: Root filesystem not copied!" && return)
+    cp -pRf -- "${lROOT_PATH}"/* "${MNT_POINT}/" || {
+      print_output "[-] Warning: Root filesystem not copied!"
+      return
+    }
 
     print_output "[*] Binwalk v3+ creates raw files on extraction. We remove these files from our emulation root directory"
     find "${MNT_POINT}" -name "*.raw" -delete || true
@@ -358,8 +369,15 @@ create_emulation_filesystem() {
     "${HELP_DIR}"/fix_bins_lnk_emulation.sh "${MNT_POINT}"
 
     print_output "[*] Creating EMBA emulation helper directories within the firmware environment"
-    mkdir -p "${MNT_POINT}/firmadyne/libnvram/" || true
-    mkdir -p "${MNT_POINT}/firmadyne/libnvram.override/" || true
+    mkdir -p -- "${MNT_POINT}/firmadyne/libnvram/" || true
+    mkdir -p -- "${MNT_POINT}/firmadyne/libnvram.override/" || true
+
+    # just in case there is something in here we delete it
+    rm -f -- "${MNT_POINT}/busybox" || true
+    rm -f -- "${MNT_POINT}/bash-static" || true
+    rm -f -- "${MNT_POINT}/fixImage.sh" || true
+    rm -f -- "${MNT_POINT}/inferFile.sh" || true
+    rm -f -- "${MNT_POINT}/inferService.sh" || true
 
     print_output "[*] Patching filesystem (chroot)"
     cp "$(command -v busybox)" "${MNT_POINT}" || true
@@ -397,11 +415,13 @@ create_emulation_filesystem() {
       # injection checker - future extension
       local lINJECTION_MARKER="${RANDOM}"
       if [[ -d "${MNT_POINT}"/bin ]]; then
+        rm -f -- "${MNT_POINT}/bin/a" || true
         cp "${MODULE_SUB_PATH}/injection_check.sh" "${MNT_POINT}"/bin/a || true
         chmod a+x "${MNT_POINT}/bin/a" || true
         sed -i 's/asdfqwertz/'"d34d_${lINJECTION_MARKER}"'/' "${MNT_POINT}"/bin/a || true
       fi
       if [[ -d "${MNT_POINT}"/sbin ]]; then
+        rm -f -- "${MNT_POINT}/sbin/a" || true
         cp "${MODULE_SUB_PATH}/injection_check.sh" "${MNT_POINT}"/sbin/a || true
         chmod a+x "${MNT_POINT}/sbin/a" || true
         sed -i 's/asdfqwertz/'"d34d_${lINJECTION_MARKER}"'/' "${MNT_POINT}"/sbin/a || true
@@ -415,13 +435,13 @@ create_emulation_filesystem() {
     if [[ -e "${MNT_POINT}/kernelInit" ]]; then
       print_output "[*] Backup ${MNT_POINT}/kernelInit:"
       tee -a "${LOG_FILE}" <"${MNT_POINT}/kernelInit"
-      rm "${MNT_POINT}/kernelInit"
+      rm -- "${MNT_POINT}/kernelInit"
     fi
 
-    rm "${MNT_POINT}/fixImage.sh" || true
-    rm "${MNT_POINT}/inferFile.sh" || true
-    rm "${MNT_POINT}/busybox" || true
-    rm "${MNT_POINT}/bash-static" || true
+    rm -- "${MNT_POINT}/fixImage.sh" || true
+    rm -- "${MNT_POINT}/inferFile.sh" || true
+    rm -- "${MNT_POINT}/busybox" || true
+    rm -- "${MNT_POINT}/bash-static" || true
 
     print_output "[*] Setting up system mode emulation environment on target filesystem"
     # FirmAE/firmadyne recompiled binaries + addons
@@ -453,6 +473,11 @@ create_emulation_filesystem() {
     mknod -m 666 "${MNT_POINT}/firmadyne/ttyAMA1" c 4 65
 
     print_output "[*] Setting up emulation scripts"
+    rm -f -- "${MNT_POINT}/firmadyne/preInit.sh" || true
+    rm -f -- "${MNT_POINT}/firmadyne/network.sh" || true
+    rm -f -- "${MNT_POINT}/firmadyne/init_service.sh" || true
+    rm -f -- "${MNT_POINT}/firmadyne/run_service.sh" || true
+
     cp "${MODULE_SUB_PATH}/preInit.sh" "${MNT_POINT}/firmadyne/preInit.sh" || true
     chmod a+x "${MNT_POINT}/firmadyne/preInit.sh"
 
@@ -477,7 +502,7 @@ create_emulation_filesystem() {
     for lNVRAM_FILE in "${lNVRAM_FILE_LIST[@]}"; do
       if file "${lNVRAM_FILE}" | grep -q "ASCII text"; then
         if ! [[ -d "${LOG_PATH_MODULE}"/nvram ]]; then
-          mkdir "${LOG_PATH_MODULE}"/nvram
+          mkdir -- "${LOG_PATH_MODULE}"/nvram
         fi
         lNVRAM_FILE="${lNVRAM_FILE/\./}"
         print_output "[*] Found possible NVRAM default file ${ORANGE}${lNVRAM_FILE}${NC} -> setup /firmadyne directory"
@@ -486,7 +511,6 @@ create_emulation_filesystem() {
       fi
     done
     cd "${lCURRENT_DIR}" || exit
-
   else
     print_output "[!] Filesystem mount failed"
   fi
@@ -500,18 +524,18 @@ link_libnvram_so() {
 
   # ensure we have a dbg libnvram for the initial identification
   if [[ -s "${lMNT_POINT}/firmadyne/libnvram.so" ]]; then
-    rm "${lMNT_POINT}/firmadyne/libnvram.so"
+    rm -- "${lMNT_POINT}/firmadyne/libnvram.so"
   fi
   if [[ -s "${lMNT_POINT}/firmadyne/libnvram_ioctl.so" ]]; then
-    rm "${lMNT_POINT}/firmadyne/libnvram_ioctl.so"
+    rm -- "${lMNT_POINT}/firmadyne/libnvram_ioctl.so"
   fi
   if [[ -f "${lMNT_POINT}/firmadyne/libnvram_${lDBG_MODE}.so" ]]; then
     print_output "[*] Linking to ${lDBG_MODE} libnvram.so"
-    ln -sr "${lMNT_POINT}/firmadyne/libnvram_${lDBG_MODE}.so" "${lMNT_POINT}/firmadyne/libnvram.so" || true
+    ln -sr -- "${lMNT_POINT}/firmadyne/libnvram_${lDBG_MODE}.so" "${lMNT_POINT}/firmadyne/libnvram.so" || true
   fi
   if [[ -f "${lMNT_POINT}/firmadyne/libnvram_ioctl_${lDBG_MODE}.so" ]]; then
     print_output "[*] Linking to ${lDBG_MODE} libnvram_ioctl.so"
-    ln -sr "${lMNT_POINT}/firmadyne/libnvram_ioctl_${lDBG_MODE}.so" "${lMNT_POINT}/firmadyne/libnvram_ioctl.so" || true
+    ln -sr -- "${lMNT_POINT}/firmadyne/libnvram_ioctl_${lDBG_MODE}.so" "${lMNT_POINT}/firmadyne/libnvram_ioctl.so" || true
   fi
 }
 
@@ -529,6 +553,9 @@ main_emulation() {
     print_output "[*] Processing init files:"
     local lINIT_FILE=""
     while read -r lINIT_FILE; do
+      if ! [[ "${lINIT_FILE}" =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
+        continue
+      fi
       # check the number of '/' in our possible init file
       # if we are too deep (-gt 5) then we will skip this init entry
       # usually this looks the following
@@ -540,6 +567,9 @@ main_emulation() {
       lINIT_FILES_ARR+=("${lINIT_FILE}")
       echo "${lINIT_FILE}" | tee -a "${LOG_FILE}"
     done <"${LOG_PATH_MODULE}"/firmadyne_init
+    if [[ "${#lINIT_FILES_ARR[@]}" -eq 0 ]]; then
+      lINIT_FILES_ARR+=("/dummy_init")
+    fi
   else
     print_output "[-] WARNING: init file not created! Processing backup dummy init"
     lINIT_FILES_ARR+=("/dummy_init")
@@ -590,7 +620,7 @@ main_emulation() {
 
     if [[ -n "${lBAK_INIT_ORIG}" ]]; then
       print_output "[*] Restoring old init file: ${lBAK_INIT_ORIG}"
-      cp -pr "${lBAK_INIT_BACKUP}" "${lBAK_INIT_ORIG}" || print_error "[-] Error restoring old init file ${lBAK_INIT_ORIG}"
+      cp -pR -- "${lBAK_INIT_BACKUP}" "${lBAK_INIT_ORIG}" || print_error "[-] Error restoring old init file ${lBAK_INIT_ORIG}"
       lBAK_INIT_BACKUP=""
       lBAK_INIT_ORIG=""
     fi
@@ -611,7 +641,7 @@ main_emulation() {
 
       # write the init ELF file or sym link to the EMBA preInit script:
       # INIT_OUT="${MNT_POINT}""/firmadyne/preInit.sh"
-      cp -pr "${lINIT_OUT}" "${lBAK_INIT_BACKUP}" || true
+      cp -pR -- "${lINIT_OUT}" "${lBAK_INIT_BACKUP}" || true
 
       print_output "[*] Add ${lINIT_FILE} entry to ${ORANGE}${lINIT_OUT}${NC}"
       # we always add the identified init entry to the EMBA preInit script
@@ -628,14 +658,16 @@ main_emulation() {
     if file "${MNT_POINT}""${lINIT_FILE}" | grep -q "text executable\|ASCII text"; then
       # we deal with a startup script
       lINIT_OUT="${MNT_POINT}""${lINIT_FILE}"
-
-      export KINIT="init=${lINIT_FILE}"
+      # we use the found init file as init kernel value:
+      if [[ "${lINIT_FILE}" =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
+        export KINIT="init=${lINIT_FILE}"
+      fi
 
       find "${lINIT_OUT}" -xdev -maxdepth 1 -ls || true
       print_output "[*] Backup original init file ${ORANGE}${lINIT_OUT}${NC}"
       lBAK_INIT_ORIG="${lINIT_OUT}"
       lBAK_INIT_BACKUP="${LOG_PATH_MODULE}"/"$(basename "${lINIT_OUT}".init)"
-      cp -pr "${lINIT_OUT}" "${lBAK_INIT_BACKUP}"
+      cp -pR -- "${lINIT_OUT}" "${lBAK_INIT_BACKUP}"
 
       # identify mount operations for later handling and disabling
       mapfile -t lFS_MOUNTS_INIT_ARR < <(grep -E "^mount\ -t\ .*\ .*mtd.* /.*" "${MNT_POINT}""${lINIT_FILE}" | sort -u || true)
@@ -1059,13 +1091,13 @@ emulation_with_config() {
     fi
 
     # remove tmp files for next round
-    rm "${TMP_DIR}"/online_stats.tmp || true
+    rm -- "${TMP_DIR}"/online_stats.tmp || true
   fi
 
   # if our ip address has changed during analysis we restore this ip address now
   if [[ -f "${TMP_DIR}/emulation_changed_ip_address.tmp" ]]; then
     IP_ADDRESS_="$(cat "${TMP_DIR}/emulation_changed_ip_address.tmp")"
-    rm "${TMP_DIR}/emulation_changed_ip_address.tmp" || true
+    rm -- "${TMP_DIR}/emulation_changed_ip_address.tmp" || true
   fi
 
   write_results "${ARCHIVE_PATH}" "${R_PATH}" "${RESULT_SOURCE:-EMBA}" "${lNETWORK_MODE}" "${lETH_INT}" "${lVLAN_ID}" "${lINIT_FILE}" "${lNETWORK_DEVICE}"
@@ -1109,7 +1141,7 @@ emulation_with_config() {
       fi
       # print_output "[-] Emulation archive: $ARCHIVE_PATH."
       # create_emulation_archive "$ARCHIVE_PATH"
-      rm -r "${ARCHIVE_PATH}" || true
+      rm -r -- "${ARCHIVE_PATH}" || true
     fi
   fi
 
@@ -1268,7 +1300,7 @@ handle_fs_mounts() {
       if [[ -d "${MNT_POINT}"/"${lL_PATH}" ]]; then
         for lX_PATH in "${lNEWPATH_test_ARR[@]}"; do
           print_output "[*] Copy ${lX_PATH} to ${MNT_POINT}/${lL_PATH}/"
-          cp -pr --update=none "${lX_PATH}"/* "${MNT_POINT}"/"${lL_PATH}"/
+          cp -pR --update=none "${lX_PATH}"/* "${MNT_POINT}"/"${lL_PATH}"/
         done
       fi
     done
@@ -1284,15 +1316,15 @@ handle_fs_mounts() {
 
       if ! [[ -d "${MNT_POINT}""${lMOUNT_PT}" ]]; then
         print_output "[*] Creating target directory ${MNT_POINT}${lMOUNT_PT}"
-        mkdir -p "${MNT_POINT}""${lMOUNT_PT}"
+        mkdir -p -- "${MNT_POINT}""${lMOUNT_PT}"
       fi
       print_output "[*] Let's copy the identified area to the root filesystem - ${ORANGE}${lN_PATH}${NC} to ${ORANGE}${MNT_POINT}${lMOUNT_PT}${NC}"
-      cp -pr --update=none "${lN_PATH}"* "${MNT_POINT}""${lMOUNT_PT}"
+      cp -pR --update=none "${lN_PATH}"* "${MNT_POINT}""${lMOUNT_PT}"
       find "${MNT_POINT}""${lMOUNT_PT}" -xdev -ls || true
     done
 
     print_output "[*] Final copy of ${ORANGE}${lFS_FIND}${NC} to ${ORANGE}${MNT_POINT}${lMOUNT_PT}${NC} ..."
-    cp -pr --update=none "${lFS_FIND}"/* "${MNT_POINT}""${lMOUNT_PT}" || true
+    cp -pR --update=none "${lFS_FIND}"/* "${MNT_POINT}""${lMOUNT_PT}" || true
     # find "$MNT_POINT""$lMOUNT_PT" -xdev -ls || true
     ls -lh "${MNT_POINT}""${lMOUNT_PT}" || true
   done
@@ -1303,16 +1335,16 @@ handle_fs_mounts() {
   cp "${MODULE_SUB_PATH}/inferService.sh" "${MNT_POINT}" || true
   print_output "[*] inferService.sh (chroot)"
   EMBA_BOOT=${EMBA_BOOT} EMBA_ETC=${EMBA_ETC} timeout --preserve-status --signal SIGINT 120 chroot "${MNT_POINT}" /bash-static /inferService.sh | tee -a "${LOG_FILE}"
-  rm "${MNT_POINT}"/inferService.sh || true
-  rm "${MNT_POINT}"/bash-static || true
-  rm "${MNT_POINT}"/busybox || true
+  rm -- "${MNT_POINT}"/inferService.sh || true
+  rm -- "${MNT_POINT}"/bash-static || true
+  rm -- "${MNT_POINT}"/busybox || true
 
   if [[ -f "${MNT_POINT}"/firmadyne/service ]]; then
     # tp-link camset fix (e.g. NC200_2.1.8_Build_171109_Rel.28679.bin):
     if grep -q "lighttpd" "${MNT_POINT}"/firmadyne/service; then
       if ! [[ -d "${MNT_POINT}"/var/run/lighttpd ]]; then
         print_output "[*] Creating pid directory for lighttpd service"
-        mkdir -p "${MNT_POINT}"/var/run/lighttpd || true
+        mkdir -p -- "${MNT_POINT}"/var/run/lighttpd || true
       fi
     fi
   fi
@@ -1327,10 +1359,10 @@ cleanup_emulator() {
   fi
 
   # ugly cleanup:
-  rm -rf /tmp/qemu."${lIMAGE_NAME}" 2>/dev/null || true
-  rm -rf /tmp/qemu."${lIMAGE_NAME}".S1 2>/dev/null || true
+  rm -rf /tmp/qemu."${lIMAGE_NAME:?lIMAGE_NAME is unset or empty}" 2>/dev/null || true
+  rm -rf /tmp/qemu."${lIMAGE_NAME:?lIMAGE_NAME is unset or empty}".S1 2>/dev/null || true
   if [[ -f /tmp/do_not_create_run.sh ]]; then
-    rm /tmp/do_not_create_run.sh || true
+    rm -- /tmp/do_not_create_run.sh || true
   fi
 
   # losetup
@@ -1351,7 +1383,7 @@ delete_device_entry() {
     losetup -d "$(losetup | grep "$(basename "${lIMAGE_NAME}")" | awk '{print $1}' || true)"
   fi
   dmsetup remove "$(basename "${lDEVICE}")" &>/dev/null || true
-  rm -rf "${lMNT_POINT:?}/"* || true
+  rm -rf -- "${lMNT_POINT:?}/"* || true
   sleep 1
 }
 
@@ -1365,6 +1397,10 @@ identify_networking_emulation() {
 
   local lARCH_END="${2:-}"
   local lINIT_FILE="${3:-}"
+
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
 
   sub_module_title "Network identification ${lINIT_FILE} - ${KINIT} - ${lARCH_END} - ${lIMAGE_NAME}"
 
@@ -1547,11 +1583,9 @@ run_network_id_emulation() {
       print_output "[-] Missing kernel for ${L10_KERNEL_V_LONG} / ${lARCH_END}"
       return
     fi
-  elif [[ "${lARCH_END}" == *"x86el"* ]] && [[ "${L10_KERNEL_V_LONG}" == "4.1.52" ]]; then
-    if [[ -f "${BINARY_DIR}/Linux-Kernel-v4.1.17/${lKERNEL}.${lARCH_END}" ]]; then
-      # x86el kernel has issues in version 4.1.52 - need further investigation
-      print_output "[!] Bypassing known issues with kernel v${L10_KERNEL_V_LONG} - switching to v4.1.17"
-      lKERNEL="${BINARY_DIR}/Linux-Kernel-v4.1.17/${lKERNEL}.${lARCH_END}"
+  elif [[ "${lARCH_END}" == *"x86el"* ]]; then
+    if [[ -f "${BINARY_DIR}/Linux-Kernel-v${L10_KERNEL_V_LONG}/bzImage.${lARCH_END}" ]]; then
+      lKERNEL="${BINARY_DIR}/Linux-Kernel-v${L10_KERNEL_V_LONG}/bzImage.${lARCH_END}"
     else
       print_output "[-] Missing kernel for ${L10_KERNEL_V_LONG} / ${lARCH_END}"
       return
@@ -1567,6 +1601,23 @@ run_network_id_emulation() {
   fi
 
   check_qemu_instance_l10
+
+  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
+  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
+  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
+  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
+  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
+  if [[ "${lCPU}" == "-cpu "* ]]; then
+    lCPU="-cpu $(sanitize_shell_input "${lCPU#-cpu }")"
+  else
+    lCPU=""
+  fi
+  lQEMU_PARAMS="$(sanitize_shell_input "${lQEMU_PARAMS}")"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  # no user controlled data:
+  # * lQEMU_NETWORK
 
   print_output "[*] Qemu parameters used in network detection mode:"
   print_output "$(indent "MACHINE: ${ORANGE}${lQEMU_MACHINE}${NC}")"
@@ -1603,6 +1654,7 @@ get_networking_details_emulation() {
     export NVRAMS=()
     export TCP_SERVICES_STARTUP=()
     export UDP_SERVICES_STARTUP=()
+    export SERVICES_STARTUP=()
 
     local lNVRAM_ARR=()
     local lNVRAM_TMP=()
@@ -1748,8 +1800,8 @@ get_networking_details_emulation() {
         if [[ "${lNVRAM_BACKUP_IP}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
           IP_ADDRESS_="${lNVRAM_BACKUP_IP}"
           print_output "[*] Originally identified IP 0.0.0.0 -> using backup IP ${IP_ADDRESS_}"
-        elif [[ -s "${L10_SYS_EMU_RESULTS}" ]]; then
-          IP_ADDRESS_=$(cut -d\; -f8 "${L10_SYS_EMU_RESULTS}" | sort -u | tail -n1)
+        elif [[ -s "${L10_CSV_LOG}" ]]; then
+          IP_ADDRESS_=$(cut -d\; -f9 "${L10_CSV_LOG}" | sort -u | tail -n1)
           IP_ADDRESS_="${IP_ADDRESS_/*\ /}"
           print_output "[*] Originally identified IP 0.0.0.0 -> using backup IP ${IP_ADDRESS_}"
         else
@@ -1759,7 +1811,7 @@ get_networking_details_emulation() {
       fi
 
       # filter for non usable IP addresses:
-      if [[ "${IP_ADDRESS_}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && ! [[ "${IP_ADDRESS_}" == "127.0.0."* ]]; then
+      if check_for_valid_ip_address "${IP_ADDRESS_}" && ! [[ "${IP_ADDRESS_}" == "127.0.0."* ]]; then
         print_output "[*] Identified IP address: ${ORANGE}${IP_ADDRESS_}${NC} / ${ORANGE}${lINTERFACE_CAND}${NC}"
         DETECTED_IP=1
         # get the network device from our interface candidate
@@ -1797,15 +1849,18 @@ get_networking_details_emulation() {
                 # br_add_if[PID: 138 (brctl)]: br:br0 dev:eth1.1
                 # extract the eth1 from dev:eth1
                 lETH_INT="$(echo "${lBRIDGE_INT}" | grep -o "dev:.*" | cut -d. -f1 | cut -d: -f2)"
-                lETH_INT="${lETH_INT//[![:print:]]/}"
+                lETH_INT="${lETH_INT//[^a-zA-Z0-9_-]/}"
                 # do we have vlans?
                 if [[ -v lVLAN_INFOS[@] ]]; then
                   iterate_vlans "${lETH_INT}" "${lNETWORK_MODE}" "${lNETWORK_DEVICE}" "${IP_ADDRESS_}" "${lADJUST_PRIO}" "${lVLAN_INFOS[@]}"
                 fi
                 if echo "${lBRIDGE_INT}" | awk '{print $2}' | cut -d: -f2 | grep -q -E "[0-9]\.[0-9]"; then
                   # we have a vlan entry in our lBRIDGE_INT entry br:br0 dev:eth1.1:
-                  lVLAN_ID="$(echo "${lBRIDGE_INT}" | grep -o "dev:.*" | cut -d. -f2)"
+                  lVLAN_ID="$(echo "${lBRIDGE_INT}" | grep -o "dev:.*" | cut -d. -f2 | awk '{print $1}')"
                   lVLAN_ID="${lVLAN_ID//[![:print:]]/}"
+                  if ! [[ "${lVLAN_ID}" =~ ^[0-9]{1,4}$ ]]; then
+                    lVLAN_ID="NONE"
+                  fi
                 fi
                 if [[ -v lVLAN_HW_INFO_DEV[@] ]]; then
                   # lets store the current details before we do this VLAN iteration
@@ -1815,8 +1870,8 @@ get_networking_details_emulation() {
                   # we check all these entries now and generate additional configurations for further evaluation
                   for lETH_INT in "${lVLAN_HW_INFO_DEV[@]}"; do
                     # if we found multiple interfaces belonging to a vlan we need to store all of them:
-                    lETH_INT="${lETH_INT//[![:print:]]/}"
-                    lVLAN_ID=$(grep -a -o -E "adding VLAN [0-9] to HW filter on device ${lETH_INT}" "${LOG_PATH_MODULE}"/qemu.initial.serial.log | awk '{print $3}' | sort -u)
+                    lETH_INT="${lETH_INT//[^a-zA-Z0-9_-]/}"
+                    lVLAN_ID=$(grep -a -o -E "adding VLAN [0-9] to HW filter on device ${lETH_INT}" "${LOG_PATH_MODULE}"/qemu.initial.serial.log | awk '{print $3}' | sort -u | head -1)
                     # initial entry with possible vlan information
                     l_NW_ENTRY_PRIO=$((5 + lADJUST_PRIO))
                     store_interface_details "${IP_ADDRESS_}" "${lNETWORK_DEVICE}" "${lETH_INT}" "${lVLAN_ID}" "${lNETWORK_MODE}" "${l_NW_ENTRY_PRIO}"
@@ -1845,7 +1900,7 @@ get_networking_details_emulation() {
                 fi
                 # if we have found that the br entry has for eg an ethX interface, we now check for the real br interface entry -> lNETWORK_DEVICE
                 lNETWORK_DEVICE="$(echo "${lBRIDGE_INT}" | grep -o "br:.*" | cut -d\  -f1 | cut -d: -f2)"
-                lNETWORK_DEVICE="${lNETWORK_DEVICE//[![:print:]]/}"
+                lNETWORK_DEVICE="${lNETWORK_DEVICE//[^a-zA-Z0-9_.-]/}"
                 l_NW_ENTRY_PRIO=$((4 + lADJUST_PRIO))
                 store_interface_details "${IP_ADDRESS_}" "${lNETWORK_DEVICE:-br0}" "${lETH_INT:-eth0}" "${lVLAN_ID:-0}" "${lNETWORK_MODE:-bridge}" "${l_NW_ENTRY_PRIO}"
               done
@@ -1853,11 +1908,11 @@ get_networking_details_emulation() {
               # set typical default values - this is just in case we have not found br_add_if entries:
               lVLAN_ID="NONE"
               l_NW_ENTRY_PRIO=$((3 + lADJUST_PRIO))
-              if [[ "$(grep -ac "eth0" "${LOG_PATH_MODULE}"/qemu.initial.serial.log)" -gt 0 ]]; then
+              if [[ "$(grep -ac "eth0" "${LOG_PATH_MODULE}"/qemu.initial.serial.log || true)" -gt 0 ]]; then
                 lETH_INT="eth0"
                 store_interface_details "${IP_ADDRESS_}" "${lNETWORK_DEVICE}" "${lETH_INT}" "${lVLAN_ID}" "${lNETWORK_MODE}" "${l_NW_ENTRY_PRIO}"
               fi
-              if [[ "$(grep -ac "eth1" "${LOG_PATH_MODULE}"/qemu.initial.serial.log)" -gt 0 ]]; then
+              if [[ "$(grep -ac "eth1" "${LOG_PATH_MODULE}"/qemu.initial.serial.log || true)" -gt 0 ]]; then
                 lETH_INT="eth1"
                 store_interface_details "${IP_ADDRESS_}" "${lNETWORK_DEVICE}" "${lETH_INT}" "${lVLAN_ID}" "${lNETWORK_MODE}" "${l_NW_ENTRY_PRIO}"
               fi
@@ -1868,8 +1923,11 @@ get_networking_details_emulation() {
             if echo "${lNETWORK_DEVICE}" | grep -q -E "[0-9]\.[0-9]"; then
               # now we know that there is a vlan number - extract the vlan number now:
               l_NW_ENTRY_PRIO=$((4 + lADJUST_PRIO))
-              lVLAN_ID="$(echo "${lNETWORK_DEVICE}" | cut -d. -f2 | grep -E "[0-9]+")"
+              lVLAN_ID="$(echo "${lNETWORK_DEVICE}" | cut -d. -f2 | awk '{print $1}')"
               lVLAN_ID="${lVLAN_ID//[![:print:]]/}"
+              if ! [[ "${lVLAN_ID}" =~ ^[0-9]{1,4}$ ]]; then
+                lVLAN_ID="NONE"
+              fi
             elif [[ -v lVLAN_INFOS[@] ]]; then
               lETH_INT="${lNETWORK_DEVICE/\.*/}"
               iterate_vlans "${lETH_INT}" "${lNETWORK_MODE}" "${lNETWORK_DEVICE}" "${IP_ADDRESS_}" "${lADJUST_PRIO}" "${lVLAN_INFOS[@]}"
@@ -1913,18 +1971,18 @@ get_networking_details_emulation() {
         for lIP_ADDR_BACKUP in "${lIP_ADDR_BACKUP_ARR[@]}"; do
           # if we have bridge interfaces found and we have some eth0 entries in our qemu log we guess a shiny configuration
           if [[ -v lBRIDGE_INTERFACES[@] ]]; then
-            if [[ "$(grep -ac "eth0" "${LOG_PATH_MODULE}"/qemu.initial.serial.log)" -gt 0 ]]; then
+            if [[ "$(grep -ac "eth0" "${LOG_PATH_MODULE}"/qemu.initial.serial.log || true)" -gt 0 ]]; then
               l_NW_ENTRY_PRIO=$((2 + lADJUST_PRIO))
               store_interface_details "${lIP_ADDR_BACKUP}" "br0" "eth0" "NONE" "bridge" "${l_NW_ENTRY_PRIO}"
               store_interface_details "${lIP_ADDR_BACKUP}" "br0" "eth0" "0" "bridge" "${l_NW_ENTRY_PRIO}"
             fi
           fi
           l_NW_ENTRY_PRIO=1
-          if [[ "$(grep -ac "eth0" "${LOG_PATH_MODULE}"/qemu.initial.serial.log)" -gt 0 ]]; then
+          if [[ "$(grep -ac "eth0" "${LOG_PATH_MODULE}"/qemu.initial.serial.log || true)" -gt 0 ]]; then
             store_interface_details "${lIP_ADDR_BACKUP}" "eth0" "eth0" "NONE" "interface" "${l_NW_ENTRY_PRIO}"
             store_interface_details "${lIP_ADDR_BACKUP}" "br0" "eth0" "NONE" "default" "${l_NW_ENTRY_PRIO}"
           fi
-          if [[ "$(grep -ac "eth1" "${LOG_PATH_MODULE}"/qemu.initial.serial.log)" -gt 0 ]]; then
+          if [[ "$(grep -ac "eth1" "${LOG_PATH_MODULE}"/qemu.initial.serial.log || true)" -gt 0 ]]; then
             store_interface_details "${lIP_ADDR_BACKUP}" "eth1" "eth1" "NONE" "interface" "${l_NW_ENTRY_PRIO}"
             store_interface_details "${lIP_ADDR_BACKUP}" "br0" "eth1" "NONE" "default" "${l_NW_ENTRY_PRIO}"
           fi
@@ -1940,16 +1998,19 @@ get_networking_details_emulation() {
         # lNETWORK_DEVICE -> br0
         print_output "[*] Possible bridge interface candidate detected: ${ORANGE}${lBRIDGE_INT}${NC}"
         lETH_INT="$(echo "${lBRIDGE_INT}" | grep -o "dev:.*" | cut -d. -f1 | cut -d: -f2 || true)"
-        lETH_INT="${lETH_INT//[![:print:]]/}"
+        lETH_INT="${lETH_INT//[^a-zA-Z0-9_-]/}"
         lNETWORK_DEVICE="$(echo "${lBRIDGE_INT}" | sed "s/^.*\]:\ //" | grep -o "br:.*" | cut -d\  -f1 | cut -d: -f2 || true)"
-        lNETWORK_DEVICE="${lNETWORK_DEVICE//[![:print:]]/}"
+        lNETWORK_DEVICE="${lNETWORK_DEVICE//[^a-zA-Z0-9_.-]/}"
         IP_ADDRESS_="192.168.0.1"
         lNETWORK_MODE="bridge"
         if echo "${lBRIDGE_INT}" | awk '{print $2}' | cut -d: -f2 | grep -q -E "[0-9]\.[0-9]"; then
           # we have a vlan entry:
           # lVLAN_ID="$(echo "${lBRIDGE_INT}" | sed "s/^.*\]:\ //" | grep -o "dev:.*" | cut -d. -f2 | tr -dc '[:print:]' || true)"
-          lVLAN_ID="$(echo "${lBRIDGE_INT}" | grep -o "dev:.*" | cut -d. -f2 || true)"
+          lVLAN_ID="$(echo "${lBRIDGE_INT}" | grep -o "dev:.*" | cut -d. -f2 | awk '{print $1}' || true)"
           lVLAN_ID="${lVLAN_ID//[![:print:]]/}"
+          if ! [[ "${lVLAN_ID}" =~ ^[0-9]{1,4}$ ]]; then
+            lVLAN_ID="NONE"
+          fi
         else
           lVLAN_ID="NONE"
           if [[ -v lVLAN_INFOS[@] ]]; then
@@ -2004,6 +2065,7 @@ get_networking_details_emulation() {
     for PANIC in "${PANICS[@]}"; do
       print_output "[!] WARNING: Kernel Panic detected: ${ORANGE}${PANIC}${NC}"
       print_output "${NC}"
+      # only print a panic and then clear the array
       PANICS=()
     done
     color_qemu_log "${LOG_PATH_MODULE}/qemu.initial.serial.log"
@@ -2020,6 +2082,18 @@ store_interface_details() {
   local lVLAN_ID="${4:-NONE}"
   local lNETWORK_MODE="${5:-bridge}"
   local lENTRY_PRIO="${6:-1}"
+
+  lNETWORK_DEVICE="${lNETWORK_DEVICE//[^a-zA-Z0-9_.-]/}"
+  [[ -z "${lNETWORK_DEVICE}" ]] && lNETWORK_DEVICE="br0"
+  lETH_INT="${lETH_INT//[^a-zA-Z0-9_-]/}"
+  [[ -z "${lETH_INT}" ]] && lETH_INT="eth0"
+  if [[ "${lVLAN_ID}" != "NONE" ]] && ! [[ "${lVLAN_ID}" =~ ^[0-9]{1,4}$ ]]; then
+    lVLAN_ID="NONE"
+  fi
+  lNETWORK_MODE="${lNETWORK_MODE//[^a-zA-Z0-9_-]/}"
+  [[ -z "${lNETWORK_MODE}" ]] && lNETWORK_MODE="bridge"
+  lENTRY_PRIO="${lENTRY_PRIO//[^0-9-]/}"
+  [[ -z "${lENTRY_PRIO}" ]] && lENTRY_PRIO=1
 
   print_output "[+] Interface details detected: IP address: ${ORANGE}${lIP_ADDRESS}${GREEN} / bridge dev: ${ORANGE}${lNETWORK_DEVICE}${GREEN} / network device: ${ORANGE}${lETH_INT}${GREEN} / vlan id: ${ORANGE}${lVLAN_ID}${GREEN} / network mode: ${ORANGE}${lNETWORK_MODE}${GREEN} / priority: ${ORANGE}${lENTRY_PRIO}${NC}"
 
@@ -2054,8 +2128,11 @@ iterate_vlans() {
     if [[ "${lVLAN_DEV}" == *"${lETH_INT}"* ]]; then
       print_output "[*] Possible matching VLAN details detected: ${ORANGE}${lVLAN_INFO}${NC}"
       l_NW_ENTRY_PRIO=$((5 + lADJUST_PRIO))
-      lVLAN_ID=$(echo "${lVLAN_INFO}" | sed "s/.*vlan_id://" | grep -E -o "[0-9]+")
+      lVLAN_ID=$(echo "${lVLAN_INFO}" | sed "s/.*vlan_id://" | awk '{print $1}')
       lVLAN_ID="${lVLAN_ID//[![:print:]]/}"
+      if ! [[ "${lVLAN_ID}" =~ ^[0-9]{1,4}$ ]]; then
+        lVLAN_ID="NONE"
+      fi
     else
       l_NW_ENTRY_PRIO=$((2 + lADJUST_PRIO))
       lVLAN_ID="NONE"
@@ -2075,7 +2152,7 @@ iterate_vlans() {
       mapfile -t lETH_INTS_ARR < <(grep -a -E "adding VLAN [0-9] to HW filter on device eth[0-9]" "${LOG_PATH_MODULE}"/qemu.initial.serial.log | awk -F\  '{print $NF}' | sort -u)
       for lETH_INT_ in "${lETH_INTS_ARR[@]}"; do
         # if we found multiple interfaces belonging to a vlan we need to store all of them:
-        lETH_INT_="${lETH_INT_//[![:print:]]/}"
+        lETH_INT_="${lETH_INT_//[^a-zA-Z0-9_-]/}"
         l_NW_ENTRY_PRIO=$((4 + lADJUST_PRIO))
         store_interface_details "${lIP_ADDRESS}" "${lNETWORK_DEVICE}" "${lETH_INT_}" "${lVLAN_ID}" "${lNETWORK_MODE}" "${l_NW_ENTRY_PRIO}"
       done
@@ -2105,21 +2182,29 @@ setup_network_emulation() {
   lVLAN_ID="$(cut -d\; -f5 <<<"${lIPS_INT_VLAN_CFG}")"        # field 5
   lNETWORK_MODE="$(cut -d\; -f6 <<<"${lIPS_INT_VLAN_CFG}")"   # field 6
 
+  # Sanitize all user-controlled inputs to prevent command injection
+  lIP_ADDRESS=$(sanitize_shell_input "${lIP_ADDRESS}")
+  lNETWORK_DEVICE=$(sanitize_shell_input "${lNETWORK_DEVICE}")
+  lETH_INT=$(sanitize_shell_input "${lETH_INT}")
+  lNETWORK_MODE=$(sanitize_shell_input "${lNETWORK_MODE}")
+
+  lVLAN_ID=$(sanitize_shell_input "${lVLAN_ID}")
+
   # a br interface with a number ... eg br0, br1 ... but no br-lan interface
   if [[ "${lNETWORK_DEVICE}" == *"br"* ]] && [[ "${lNETWORK_DEVICE}" == *[0-9]* ]]; then
     BR_NUM="${lNETWORK_DEVICE/br/}"
-    BR_NUM="${BR_NUM//[![:print:]]/}"
+    BR_NUM="${BR_NUM//[^0-9]/}"
   fi
   if [[ "${lETH_INT}" =~ .*eth[0-9]+.* ]]; then
     ETH_NUM="${lETH_INT/eth/}"
-    ETH_NUM="${ETH_NUM//[![:print:]]/}"
+    ETH_NUM="${ETH_NUM//[^0-9]/}"
   fi
 
   # used for generating startup scripts for offline analysis
   export ARCHIVE_PATH="${LOG_PATH_MODULE}"/archive-"${IMAGE_NAME}"-"${RANDOM}"
 
   if ! [[ -d "${ARCHIVE_PATH}" ]]; then
-    mkdir "${ARCHIVE_PATH}"
+    mkdir -- "${ARCHIVE_PATH}"
   fi
 
   lTAP_ID=$(shuf -i 1-1000 -n 1)
@@ -2133,10 +2218,9 @@ setup_network_emulation() {
   export HOSTNETDEV_0="${TAPDEV_0}"
   print_output "[*] Creating TAP device ${ORANGE}${TAPDEV_0}${NC} ..."
   write_script_exec "echo -e \"Creating TAP device ${TAPDEV_0}\n\"" "${ARCHIVE_PATH}"/run.sh 0
-  write_script_exec "command -v tunctl > /dev/null || (echo \"Missing tunctl ... check your installation - install uml-utilities package\" && exit 1)" "${ARCHIVE_PATH}"/run.sh 0
-  write_script_exec "tunctl -t ${TAPDEV_0}" "${ARCHIVE_PATH}"/run.sh 1
+  write_script_exec "ip tuntap add dev ${TAPDEV_0} mode tap" "${ARCHIVE_PATH}"/run.sh 1
 
-  if [[ "${lVLAN_ID}" != "NONE" ]]; then
+  if [[ "${lVLAN_ID}" =~ ^[0-9]{1,4}$ ]]; then
     HOSTNETDEV_0="${TAPDEV_0}"."${lVLAN_ID}"
     print_output "[*] Bringing up HOSTNETDEV ${ORANGE}${HOSTNETDEV_0}${NC} / VLAN ID ${ORANGE}${lVLAN_ID}${NC} / TAPDEV ${ORANGE}${TAPDEV_0}${NC}."
     write_script_exec "echo -e \"Bringing up HOSTNETDEV ${ORANGE}${HOSTNETDEV_0}${NC} / VLAN ID ${ORANGE}${lVLAN_ID}${NC} / TAPDEV ${ORANGE}${TAPDEV_0}${NC}.\n\"" "${ARCHIVE_PATH}"/run.sh 0
@@ -2226,7 +2310,7 @@ write_network_config_to_filesystem() {
         lDIR_NAME_MISSING=$(dirname "${lFILE_PATH_MISSING}")
         if ! [[ -d "${MNT_POINT}/${lDIR_NAME_MISSING#/}" ]]; then
           print_output "[*] Create missing directory ${ORANGE}/${lDIR_NAME_MISSING#/}${NC} in filesystem ... trying to fix this now"
-          mkdir -p "${MNT_POINT}/${lDIR_NAME_MISSING#/}" 2>/dev/null || true
+          mkdir -p -- "${MNT_POINT}/${lDIR_NAME_MISSING#/}" 2>/dev/null || true
         fi
         lFOUND_MISSING=$(find "${MNT_POINT}" -type f -name "${lFILENAME_MISSING}" | head -1 || true)
         if [[ -f ${lFOUND_MISSING} ]] && ! [[ -f "${MNT_POINT}/${lDIR_NAME_MISSING#/}/${lFILENAME_MISSING}" ]]; then
@@ -2243,7 +2327,7 @@ write_network_config_to_filesystem() {
     # before the next emulation testrun
     # This file is an indiator that the initial network config was done and we can start checking
     # the network config during emulation
-    rm "${MNT_POINT}"/tmp/EMBA_config_state 2>/dev/null || true
+    rm -- "${MNT_POINT}"/tmp/EMBA_config_state 2>/dev/null || true
 
     # umount filesystem:
     umount_qemu_image "${lDEVICE}"
@@ -2287,7 +2371,7 @@ nvram_check() {
       mapfile -t lNVRAM_FILE_LIST < <(find . -xdev -type f -not -path "*/firmadyne*" -exec file {} \; | grep "ASCII text" || true)
 
       if ! [[ -d "${LOG_PATH_MODULE}"/nvram ]]; then
-        mkdir "${LOG_PATH_MODULE}"/nvram
+        mkdir -- "${LOG_PATH_MODULE}"/nvram
       fi
 
       # need to check for firmadyne string in path
@@ -2593,6 +2677,21 @@ run_qemu_final_emulation() {
 
   check_qemu_instance_l10
 
+  lQEMU_BIN="$(sanitize_shell_input "${lQEMU_BIN}")"
+  lQEMU_MACHINE="$(sanitize_shell_input "${lQEMU_MACHINE}")"
+  lKERNEL="$(sanitize_shell_input "${lKERNEL}")"
+  lQEMU_ROOTFS="$(sanitize_shell_input "${lQEMU_ROOTFS}")"
+  lCONSOLE="$(sanitize_shell_input "${lCONSOLE}")"
+  if [[ "${lCPU}" == "-cpu "* ]]; then
+    lCPU="-cpu $(sanitize_shell_input "${lCPU#-cpu }")"
+  else
+    lCPU=""
+  fi
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  lINIT_FILE="$(sanitize_shell_input "${lINIT_FILE}")"
+  lARCH_END="$(sanitize_shell_input "${lARCH_END}")"
+  lIP_ADDRESS="$(sanitize_shell_input "${lIP_ADDRESS}")"
+
   print_output "[*] Qemu parameters used in run mode:"
   print_output "$(indent "MACHINE: ${ORANGE}${lQEMU_MACHINE}${NC}")"
   print_output "$(indent "KERNEL: ${ORANGE}${lKERNEL}${NC}")"
@@ -2632,7 +2731,7 @@ get_emu_runtime() {
 
 check_online_stat() {
   local lIPS_INT_VLAN_CFG="${1:-}"
-  local lIMAGE_NAME="${3:-}"
+  local lIMAGE_NAME="${2:-}"
 
   local lIP_ADDRESS=""
   lIP_ADDRESS="$(cut -d\; -f2 <<<"${lIPS_INT_VLAN_CFG}")" # field 2
@@ -2866,8 +2965,8 @@ check_online_stat() {
       print_ln
 
       # work with this:
-      lUDP_SERV_ARR=("${UDP_SERVICES_STARTUP[@]}" "${lUDP_SERV_NETSTAT_ARR[@]}" "${#lNMAP_SERV_UDP_ARR[@]}")
-      lTCP_SERV_ARR=("${TCP_SERVICES_STARTUP[@]}" "${lTCP_SERV_NETSTAT_ARR[@]}" "${#lNMAP_SERV_TCP_ARR[@]}")
+      lUDP_SERV_ARR=("${UDP_SERVICES_STARTUP[@]}" "${lUDP_SERV_NETSTAT_ARR[@]}" "${lNMAP_SERV_UDP_ARR[@]}")
+      lTCP_SERV_ARR=("${TCP_SERVICES_STARTUP[@]}" "${lTCP_SERV_NETSTAT_ARR[@]}" "${lNMAP_SERV_TCP_ARR[@]}")
       # we add some default services that we always check in our final Nmap scan
       lTCP_SERV_ARR+=(21)
       lTCP_SERV_ARR+=(22)
@@ -2963,7 +3062,7 @@ create_emulation_archive() {
     done
 
     mount "${lDEVICE}" "${MNT_POINT}" || true
-    rm "${MNT_POINT}"/tmp/EMBA_config_state 2>/dev/null || true
+    rm -- "${MNT_POINT}"/tmp/EMBA_config_state 2>/dev/null || true
     umount_qemu_image "${lDEVICE}"
     delete_device_entry "$(basename "${lIMAGE}")" "${lDEVICE}" "${MNT_POINT}"
 
@@ -2976,7 +3075,7 @@ create_emulation_archive() {
   fi
 
   echo "${lIPS_INT_VLAN_CFG_mod}" >>"${lARCHIVE_PATH}"/emulation_config.txt || true
-  cat "${L10_SYS_EMU_RESULTS}" >>"${lARCHIVE_PATH}"/emulation_config.txt || true
+  cat "${L10_CSV_LOG}" >>"${lARCHIVE_PATH}"/emulation_config.txt || true
 
   if [[ -v ARCHIVE_PATH ]] && [[ -f "${lARCHIVE_PATH}"/run.sh ]]; then
     chmod +x "${lARCHIVE_PATH}"/run.sh
@@ -2984,10 +3083,6 @@ create_emulation_archive() {
     # fix the path for the kernel which is currently something like ./Linux-Kernel/vmlinux.mipsel.4
     # and should be ./vmlinux.mipsel.4
     local lL10_KERNEL_V_LONG_TMP="${L10_KERNEL_V_LONG}"
-    if [[ "${lARCH_END}" == *"x86el"* ]] && [[ "${L10_KERNEL_V_LONG}" == "4.1.52" ]]; then
-      # for x86el we currently have kernel issues
-      lL10_KERNEL_V_LONG_TMP="4.1.17"
-    fi
     sed -i "s/\.\/Linux-Kernel-v${lL10_KERNEL_V_LONG_TMP}\//\.\//g" "${lARCHIVE_PATH}"/run.sh
 
     if [[ "${FINAL_FW_RM}" -ne 1 ]]; then
@@ -3176,10 +3271,10 @@ write_results() {
 
   [[ "${lTCP_SERV_CNT}" -gt 0 ]] && TCP="ok"
   lARCHIVE_PATH="${lARCHIVE_PATH##*/}" # basename
-  if ! [[ -f "${L10_SYS_EMU_RESULTS}" ]]; then
-    write_log "FIRMWARE_PATH;RESULT_SOURCE;Booted state;ICMP state;TCP-0 state;TCP state;online services cnt;available network services;IP address;Network mode (NETWORK_DEVICE|ETH_INT|VLAN_ID|INIT_FILE|INIT_MECHANISM);ARCHIVE_PATH_;R_PATH" "${L10_SYS_EMU_RESULTS}"
+  if ! [[ -f "${L10_CSV_LOG}" ]]; then
+    write_csv_log "FIRMWARE_PATH" "RESULT_SOURCE" "Booted state" "ICMP state" "TCP-0 state" "TCP state" "online services cnt" "available network services" "IP address" "Network mode (NETWORK_DEVICE|ETH_INT|VLAN_ID|INIT_FILE|INIT_MECHANISM)" "ARCHIVE_PATH_" "R_PATH"
   fi
-  write_log "${lFIRMWARE_PATH_orig:-NA};${lRESULT_SOURCE};Booted ${BOOTED};ICMP ${ICMP};TCP-0 ${TCP_0};TCP ${TCP};${lTCP_SERV_CNT};${lSERVICES%,};IP address: ${IP_ADDRESS_};Network mode: ${lNETWORK_MODE} (${lNETWORK_DEVICE}|${lETH_INT}|${lVLAN_ID}|${lINIT_FILE}|${KINIT/=*/});${lARCHIVE_PATH};${lR_PATH_mod}" "${L10_SYS_EMU_RESULTS}"
+  write_csv_log "${lFIRMWARE_PATH_orig:-NA}" "${lRESULT_SOURCE}" "Booted ${BOOTED}" "ICMP ${ICMP}" "TCP-0 ${TCP_0}" "TCP ${TCP}" "${lTCP_SERV_CNT}" "${lSERVICES%,}" "IP address: ${IP_ADDRESS_}" "Network mode: ${lNETWORK_MODE} (${lNETWORK_DEVICE}|${lETH_INT}|${lVLAN_ID}|${lINIT_FILE}|${KINIT/=*/})" "${lARCHIVE_PATH}" "${lR_PATH_mod}"
   print_bar ""
 }
 

@@ -44,7 +44,7 @@ S27_perl_check() {
       # if we have the base linux config file we only test non known Linux binaries
       # with this we do not waste too much time on open source Linux stuff
       lNAME=$(basename "$(cut -d ';' -f2 <<<"${lPL_SCRIPT}")" 2>/dev/null) # field 2
-      if grep -E -q "^${lNAME}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+      if grep -F -x -q -- "${lNAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
         continue
       fi
     fi
@@ -56,7 +56,7 @@ S27_perl_check() {
   done
 
   wait_for_pid "${lWAIT_PIDS_S27[@]}"
-  [[ -d "${TMP_DIR}/s27" ]] && (rm -r "${TMP_DIR}"/s27 || true)
+  [[ -d "${TMP_DIR}/s27" ]] && (rm -r -- "${TMP_DIR}/s27" || true)
 
   if [[ -f "${TMP_DIR}/S27_VULNS.tmp" ]]; then
     lS27_PL_VULNS=$(awk '{sum += $1 } END { print sum }' "${TMP_DIR}"/S27_VULNS.tmp)
@@ -89,13 +89,13 @@ s27_zarn_perl_checks() {
   lPL_LOG="${LOG_PATH_MODULE}/zarn_${lNAME}.txt"
   if [[ "${lPL_SCRIPT: -4}" == ".cgi" ]]; then
     if ! [[ -d "${TMP_DIR}"/s27 ]]; then
-      mkdir "${TMP_DIR}"/s27
+      mkdir -- "${TMP_DIR}"/s27
     fi
     # as zarn does not like cgi's, we need to temp rename these files now
     cp "${lPL_SCRIPT}" "${TMP_DIR}"/s27/"${lNAME/.cgi/.pl}"
     if [[ -f "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" ]]; then
       perl "${EXT_DIR}"/zarn/zarn.pl -r "${EXT_DIR}"/zarn/rules/default.yml --source "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" --sarif "${LOG_PATH_MODULE}/zarn_${lNAME}.sarif" | tee -a "${lPL_LOG}" || print_error "[-] Analysis of ${lNAME} failed"
-      rm "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" || true
+      rm -- "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" || true
     fi
   else
     perl "${EXT_DIR}"/zarn/zarn.pl -r "${EXT_DIR}"/zarn/rules/default.yml --source "${lPL_SCRIPT}" --sarif "${LOG_PATH_MODULE}/zarn_${lNAME}.sarif" | tee -a "${lPL_LOG}" || print_error "[-] Analysis of ${lNAME} failed"
@@ -104,14 +104,14 @@ s27_zarn_perl_checks() {
   ## reporting starts here
   lVULNS=$(grep -c "\[vuln\]" "${lPL_LOG}" 2>/dev/null || true)
   if [[ "${lVULNS}" -gt 0 ]]; then
-    [[ ! -d "${lS27_SOURCE_DIR}" ]] && mkdir -p "${lS27_SOURCE_DIR}"
+    [[ ! -d "${lS27_SOURCE_DIR}" ]] && mkdir -p -- "${lS27_SOURCE_DIR}"
     # check if this is common linux file:
     local lCOMMON_FILES_FOUND=""
     local lCFF=""
     if [[ -f "${BASE_LINUX_FILES}" ]]; then
       lCOMMON_FILES_FOUND="(${RED}common linux file: no${GREEN})"
       lCFF="no"
-      if grep -q "^${lNAME}\$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+      if grep -F -x -q -- "${lNAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
         lCOMMON_FILES_FOUND="(${CYAN}common linux file: yes${GREEN})"
         lCFF="yes"
       fi
@@ -158,7 +158,7 @@ s27_zarn_perl_checks() {
       lAI_ANCHOR="$(openssl rand -hex 8)"
       if [[ -f "${BASE_LINUX_FILES}" ]]; then
         # if we have the base linux config file we are checking it:
-        if ! grep -E -q "^$(basename "${lPL_SCRIPT}")$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+        if ! grep -F -x -q -- "$(basename "${lPL_SCRIPT}")" "${BASE_LINUX_FILES}" 2>/dev/null; then
           lGPT_PRIO=$((lGPT_PRIO + 1))
         fi
       fi

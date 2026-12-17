@@ -28,19 +28,19 @@ source ./helpers/helpers_emba_print.sh
 GCC_RELEASES_HTML="https://gcc.gnu.org/releases.html"
 
 # local temp files
-GCC_RELEASES_FILE="/tmp/gcc_releases.html"
+GCC_RELEASES_FILE=$(mktemp "/tmp/gcc_releases.XXXX.html")
 
 # final EMBA csv config file
 GCC_OUTPUT_CSV="./config/gcc_details.csv"
 
-curl -sf "${GCC_RELEASES_HTML}" >"${GCC_RELEASES_FILE}"
+curl -sf --url "${GCC_RELEASES_HTML}" >"${GCC_RELEASES_FILE}"
 
 if ! [[ -f "${GCC_RELEASES_FILE}" ]]; then
   print_output "[-] Error downloading ${GCC_RELEASES_FILE}" "no_log"
   exit 1
 fi
 
-[[ -f "${GCC_OUTPUT_CSV}" ]] && rm "${GCC_OUTPUT_CSV}"
+[[ -f "${GCC_OUTPUT_CSV}" ]] && rm -- "${GCC_OUTPUT_CSV}"
 
 mapfile -t GCC_RELEASES_ARR < <(grep "<tr><td>.*GCC [0-9].*</td></tr>" "${GCC_RELEASES_FILE}")
 
@@ -55,4 +55,4 @@ for GCC_ENTRY in "${GCC_RELEASES_ARR[@]}"; do
   echo "${GCC_VERSION};${GCC_RELEASE_DATE}" >>"${GCC_OUTPUT_CSV}"
 done
 
-[[ -f "${GCC_RELEASES_FILE}" ]] && rm "${GCC_RELEASES_FILE}"
+[[ -f "${GCC_RELEASES_FILE}" ]] && rm -- "${GCC_RELEASES_FILE}"

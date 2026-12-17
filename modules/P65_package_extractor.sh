@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Mihai Macarie
 
 # Description:  Identification and extraction of typical package archives like deb, apk, ipk
 
@@ -25,6 +26,9 @@ P65_package_extractor() {
   pre_module_reporter "${FUNCNAME[0]}"
 
   if [[ "${DISABLE_DEEP:-0}" -eq 1 ]]; then
+    # TODO: as we disable the deep extractor in P02 for this testcase
+    #       it never gets executed. We need to investigate into this issue
+    #       and probably remove this behavior
     module_end_log "${FUNCNAME[0]}" 0
     return
   fi
@@ -65,6 +69,7 @@ P65_package_extractor() {
     lDISK_SPACE_CRIT=1
   fi
 
+  remove_uprintable_paths "${FIRMWARE_PATH_CP}" || return 1
   mapfile -t lFILES_POST_PACKAGE_ARR < <(find "${FIRMWARE_PATH_CP}" -xdev -type f ! -name "*.raw")
 
   if [[ "${#lFILES_POST_PACKAGE_ARR[@]}" -gt "${FILES_PRE_PACKAGE}" ]]; then
@@ -104,6 +109,7 @@ rpm_extractor() {
   local lRPM=""
 
   print_output "[*] Identify RPM archives and extracting it to the root directories ..."
+  remove_uprintable_paths "${FIRMWARE_PATH_CP}" || return 1
   mapfile -t lRPM_ARCHIVES_ARR < <(find "${FIRMWARE_PATH_CP}" -xdev -type f -name "*.rpm" -exec md5sum {} \; 2>/dev/null | sort -u -k1,1 | cut -d\  -f3)
 
   if [[ "${#lRPM_ARCHIVES_ARR[@]}" -gt 0 ]]; then
@@ -112,7 +118,7 @@ rpm_extractor() {
       for lRPM in "${lRPM_ARCHIVES_ARR[@]}"; do
         lRPM_NAME=$(basename "${lRPM}")
         print_output "[*] Extracting ${ORANGE}${lRPM_NAME}${NC} package to the root directory ${ORANGE}${lR_PATH}${NC}."
-        rpm2cpio "${lRPM}" | cpio -D "${lR_PATH}" -idm || true
+        rpm2cpio "${lRPM}" | cpio --no-absolute-filenames -D "${lR_PATH}" -idm || true
       done
     done
 
@@ -134,6 +140,7 @@ apk_extractor() {
   local lAPK=""
 
   print_output "[*] Identify apk archives and extracting it to the root directories ..."
+  remove_uprintable_paths "${FIRMWARE_PATH_CP}" || return 1
   mapfile -t lAPK_ARCHIVES_ARR < <(find "${FIRMWARE_PATH_CP}" -xdev -type f -name "*.apk" -exec md5sum {} \; 2>/dev/null | sort -u -k1,1 | cut -d\  -f3)
 
   if [[ "${#lAPK_ARCHIVES_ARR[@]}" -gt 0 ]]; then
@@ -163,11 +170,12 @@ ipk_extractor() {
   local lIPK=""
 
   print_output "[*] Identify ipk archives and extracting it to the root directories ..."
+  remove_uprintable_paths "${FIRMWARE_PATH_CP}" || return 1
   mapfile -t lIPK_ARCHIVES_ARR < <(find "${FIRMWARE_PATH_CP}" -xdev -type f -name "*.ipk" -exec md5sum {} \; 2>/dev/null | sort -u -k1,1 | cut -d\  -f3)
 
   if [[ "${#lIPK_ARCHIVES_ARR[@]}" -gt 0 ]]; then
     print_output "[*] Found ${ORANGE}${#lIPK_ARCHIVES_ARR[@]}${NC} IPK archives - extracting them to the root directories ..."
-    mkdir "${LOG_DIR}"/ipk_tmp
+    mkdir -- "${LOG_DIR}"/ipk_tmp
     for lR_PATH in "${ROOT_PATH[@]}"; do
       for lIPK in "${lIPK_ARCHIVES_ARR[@]}"; do
         lIPK_NAME=$(basename "${lIPK}")
@@ -181,7 +189,7 @@ ipk_extractor() {
           tar xzf "${LOG_DIR}"/ipk_tmp/data.tar.gz --directory "${lR_PATH}" || true
         fi
         if [[ -d "${LOG_DIR}"/ipk_tmp/ ]]; then
-          rm -r "${LOG_DIR}"/ipk_tmp/* 2>/dev/null || true
+          rm -r -- "${LOG_DIR}/ipk_tmp/"* 2>/dev/null || true
         fi
       done
     done
@@ -190,7 +198,7 @@ ipk_extractor() {
     print_ln "no_log"
     print_output "[*] Before ipk extraction we had ${ORANGE}${FILES_PRE_PACKAGE}${NC} files, after deep extraction we have ${ORANGE}${lFILES_AFTER_IPK}${NC} files extracted."
     if [[ -d "${LOG_DIR}"/ipk_tmp/ ]]; then
-      rm -r "${LOG_DIR}"/ipk_tmp/* 2>/dev/null || true
+      rm -r -- "${LOG_DIR}/ipk_tmp/"* 2>/dev/null || true
     fi
   else
     print_output "[-] No ipk packages extracted."
@@ -206,6 +214,7 @@ deb_extractor() {
   local lDEB=""
 
   print_output "[*] Identify debian archives and extracting it to the root directories ..."
+  remove_uprintable_paths "${FIRMWARE_PATH_CP}" || return 1
   mapfile -t lDEB_ARCHIVES_ARR < <(find "${FIRMWARE_PATH_CP}" -xdev -type f \( -name "*.deb" -o -name "*.udeb" \) -exec md5sum {} \; 2>/dev/null | sort -u -k1,1 | cut -d\  -f3)
 
   if [[ "${#lDEB_ARCHIVES_ARR[@]}" -gt 0 ]]; then

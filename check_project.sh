@@ -70,7 +70,7 @@ import_config_scripts() {
   HELPERS=()
   mapfile -t HELPERS < <(find "${CONF_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${HELPERS[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -81,7 +81,7 @@ import_helper() {
   HELPERS=()
   mapfile -t HELPERS < <(find "${HELP_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${HELPERS[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -92,7 +92,7 @@ import_reporting_templates() {
   REP_TEMP=()
   mapfile -t REP_TEMP < <(find "${REP_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${REP_TEMP[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -103,7 +103,7 @@ import_json() {
   JSON_FILES=()
   mapfile -t JSON_FILES < <(find "${CONF_DIR}" -iname "*.json" 2>/dev/null)
   for LINE in "${JSON_FILES[@]}"; do
-    if (file "${LINE}" | grep -q "json"); then
+    if (grep -q "json" < <(file "${LINE}")); then
       echo "${LINE}"
       JSON_SOURCES+=("${LINE}")
     fi
@@ -118,7 +118,7 @@ import_module() {
     MODULES=("${MODULES[@]}" "${MODULES_LOCAL[@]}")
   fi
   for LINE in "${MODULES[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -129,7 +129,7 @@ import_installer() {
   MODULES=()
   mapfile -t MODULES < <(find "${INSTALLER_DIR}" -iname "*.sh" 2>/dev/null)
   for LINE in "${MODULES[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -140,7 +140,7 @@ import_emba_main() {
   MODULES=()
   mapfile -t MODULES < <(find ./ -iname "emba" -o -iname "installer.sh" -o -iname "check_project.sh" 2>/dev/null)
   for LINE in "${MODULES[@]}"; do
-    if (file "${LINE}" | grep -q "shell script"); then
+    if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"
       SOURCES+=("${LINE}")
     fi
@@ -185,7 +185,7 @@ check() {
   for SOURCE in "${SOURCES[@]}"; do
     [[ ! -f "${SOURCE}" ]] && continue
     echo -e "\\n""${GREEN}""Run ${ORANGE}tab check${GREEN} on ${ORANGE}${SOURCE}""${NC}""\\n"
-    if [[ $(grep -cP '\t' "${SOURCE}") -eq 0 ]]; then
+    if [[ $(grep -cP '\t' "${SOURCE}" || true) -eq 0 ]]; then
       echo -e "${GREEN}""${BOLD}""==> SUCCESS""${NC}""\\n"
     else
       echo -e "\\n""${ORANGE}""${BOLD}""==> FIX ERRORS""${NC}""\\n"
@@ -225,7 +225,7 @@ check() {
     [[ "${SOURCE}" == *"check_project.sh" ]] && continue
     echo -e "\\n""${GREEN}""Run ${ORANGE}recursive grep check${GREEN} on ${ORANGE}${SOURCE}""${NC}""\\n"
 
-    if [[ $(grep -cP "grep.* -R " "${SOURCE}") -eq 0 ]]; then
+    if [[ $(grep -cP "grep.* -R " "${SOURCE}" || true) -eq 0 ]]; then
       echo -e "${GREEN}""${BOLD}""==> SUCCESS""${NC}""\\n"
     else
       echo -e "\\n""${ORANGE}""${BOLD}""==> FIX ERRORS""${NC}""\\n"
@@ -245,13 +245,15 @@ check() {
     fi
 
     echo -e "\\n""${GREEN}""Run ${ORANGE}semgrep${GREEN} on ${ORANGE}${SOURCE}""${NC}""\\n"
-    semgrep --disable-version-check --metrics=off --config "${EXT_DIR}"/semgrep-rules/bash "${SOURCE}" 2>&1 | tee /tmp/emba_semgrep.log
-    if grep -q ": 0 findings." /tmp/emba_semgrep.log; then
+    SEMGREP_LOG=$(mktemp /tmp/semgrep.XXXXXXX.log)
+    semgrep --disable-version-check --metrics=off --config "${EXT_DIR}"/semgrep-rules/bash "${SOURCE}" 2>&1 | tee "${SEMGREP_LOG}"
+    if grep -q ": 0 findings." "${SEMGREP_LOG}"; then
       echo -e "${GREEN}""${BOLD}""==> SUCCESS""${NC}""\\n"
     else
       echo -e "\\n""${ORANGE}""${BOLD}""==> FIX ERRORS""${NC}""\\n"
       MODULES_TO_CHECK_ARR_SEMGREP+=("${SOURCE}")
     fi
+    [[ -f "${SEMGREP_LOG}" ]] && rm -f -- "${SEMGREP_LOG}"
   done
 
   echo -e "\\n""${GREEN}""Check JSON with json_pp:""${NC}""\\n"
@@ -270,7 +272,7 @@ check() {
   for SOURCE in "${SOURCES[@]}"; do
     [[ ! -f "${SOURCE}" ]] && continue
     echo -e "\\n""${GREEN}""Check ${ORANGE}permission${GREEN} on ${ORANGE}${SOURCE}""${NC}""\\n"
-    if stat -L -c "%a" "${SOURCE}" | grep -q "755"; then
+    if grep -q "755" < <(stat -L -c "%a" "${SOURCE}"); then
       echo -e "${GREEN}""${BOLD}""==> SUCCESS""${NC}""\\n"
     else
       echo -e "\\n""${ORANGE}""${BOLD}""==> FIX ERRORS""${NC}""\\n"
@@ -280,10 +282,6 @@ check() {
 }
 
 summary() {
-  if [[ -f /tmp/emba_semgrep.log ]]; then
-    rm /tmp/emba_semgrep.log
-  fi
-
   if [[ "${#MODULES_TO_CHECK_ARR_TAB[@]}" -gt 0 ]]; then
     echo -e "\\n\\n""${GREEN}${BOLD}""SUMMARY:${NC}\\n"
     echo -e "Modules to check (tab vs spaces): ${#MODULES_TO_CHECK_ARR_TAB[@]}\\n"

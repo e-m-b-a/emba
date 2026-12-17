@@ -26,7 +26,7 @@ S16_ghidra_decompile_checks() {
 
   # Further testing needed:
   export INTERNAL_LINKING=1
-  if [[ ${BINARY_EXTENDED} -ne 1 ]]; then
+  if [[ "${BINARY_EXTENDED}" -ne 1 ]]; then
     print_output "[-] ${FUNCNAME[0]} - BINARY_EXTENDED not set to 1. You can set it up via a scan-profile."
     module_end_log "${FUNCNAME[0]}" 0
     return
@@ -69,14 +69,18 @@ S16_ghidra_decompile_checks() {
     fi
   fi
 
+  # we are going to use the lBINARIES_ARR for further analysis. This includes binaries with known usage of strcpy/system in the beginning
+  # Afterwards we add all the other binaries to ensure we are going to test everything if we have enough time
   local lBINARIES_ARR=()
+  local lBINARIES_ALL_ARR=()
   if [[ "$(wc -l 2>/dev/null <"${S13_CSV_LOG}")" -gt 1 ]] || [[ "$(wc -l 2>/dev/null <"${S14_CSV_LOG}")" -gt 1 ]] || [[ "$(wc -l 2>/dev/null <"${S15_CSV_LOG}")" -gt 1 ]]; then
     # usually binaries with strcpy or system calls are more interesting for further analysis
     # to keep analysis time low we only check these bins
     mapfile -t lBINARIES_ARR < <(grep -h "strcpy\|system" "${S13_CSV_LOG}" "${S14_CSV_LOG}" "${S15_CSV_LOG}" 2>/dev/null | sort -k 3 -t ';' -n -r | awk '{print $1}' || true)
-  else
-    mapfile -t lBINARIES_ARR < <(grep -v "ASCII text\|Unicode text" "${P99_CSV_LOG}" | grep ";ELF" | cut -d ';' -f2 || true)
   fi
+  mapfile -t lBINARIES_ALL_ARR < <(grep -v "ASCII text\|Unicode text" "${P99_CSV_LOG}" | grep ";ELF" | cut -d ';' -f2 || true)
+  # as we do duplicate checking later on we do not care about duplicate entries now
+  lBINARIES_ARR=("${lBINARIES_ARR[@]}" "${lBINARIES_ALL_ARR[@]}")
 
   for lBIN_TO_CHECK in "${lBINARIES_ARR[@]}"; do
     lNAME=$(basename "${lBIN_TO_CHECK}" 2>/dev/null)
@@ -94,7 +98,7 @@ S16_ghidra_decompile_checks() {
     if [[ -f "${BASE_LINUX_FILES}" ]]; then
       # if we have the base linux config file we only test non known Linux binaries
       # with this we do not waste too much time on open source Linux stuff
-      if grep -E -q "^${lNAME}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+      if grep -F -x -q -- "${lNAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
         continue
       fi
     fi
@@ -131,20 +135,20 @@ S16_ghidra_decompile_checks() {
     # enough binaries are tested as soon as our checked array has more elements then defined in MAX_EXT_CHECK_BINS
     local lMODULE_RUNTIME="${SECONDS}"
     if [[ "${lMODULE_RUNTIME}" -gt "${lS16_MIN_RUNTIME}" ]]; then
-      print_output "[*] S16 Module runtime limitation kicked - ${lMODULE_RUNTIME} -gt ${lS16_MIN_RUNTIME}" "no_log"
       # we stop checking after testing MAX_EXT_CHECK_BINS binaries
       if [[ "${#lBINS_CHECKED_ARR[@]}" -ge "${MAX_EXT_CHECK_BINS}" ]] && [[ "${FULL_TEST}" -ne 1 ]]; then
+        print_error "[-] S16 Module runtime limitation kicked - current runtime ${lMODULE_RUNTIME} -gt module runtime ${lS16_MIN_RUNTIME}"
         print_output "[*] ${MAX_EXT_CHECK_BINS} binaries already analysed - ending Ghidra binary analysis now."
         print_output "[*] For complete analysis enable FULL_TEST option in your scanning profile."
         break
       fi
     fi
-  done < <(grep -v "ASCII text\|Unicode text" "${P99_CSV_LOG}" | grep "ELF" || true)
+  done
 
   wait_for_pid "${lWAIT_PIDS_S16_ARR[@]}"
 
   # cleanup - remove the rest without issues now
-  rm -r /tmp/haruspex_* 2>/dev/null || true
+  rm -r -- /tmp/haruspex_* 2>/dev/null || true
 
   if [[ -n "$(find "${LOG_PATH_MODULE}" -maxdepth 1 -type f -name "semgrep_*.csv" -print -quit)" ]]; then
     # can't use grep -c here as it counts on file base and we need the number of semgrep-rules
@@ -203,7 +207,7 @@ ghidra_analyzer() {
   print_output "[*] Extracting decompiled code from binary ${ORANGE}${lNAME} / ${lBINARY}${NC} with Ghidra" "no_log"
   local lIDENTIFIER="${RANDOM}"
   if [[ ! -d "${LOG_PATH_MODULE}" ]]; then
-    mkdir "${LOG_PATH_MODULE}"
+    mkdir -- "${LOG_PATH_MODULE}"
   fi
 
   # adjust the max runtime for Ghidra with the current runtime
@@ -214,7 +218,8 @@ ghidra_analyzer() {
     lS16_GHIDRA_MAX_RUNTIME=$((lS16_GHIDRA_MAX_RUNTIME - SECONDS))
     # minimum Ghidra runtime of 60 seconds
     if [[ "${lS16_GHIDRA_MAX_RUNTIME}" -lt 60 ]]; then
-      print_error "[*] Out of time for decompiling code from binary ${ORANGE}${lNAME} / ${lBINARY}${NC} with Ghidra"
+      print_error "[-] Out of time for decompiling code from binary ${ORANGE}${lNAME} / ${lBINARY}${NC} with Ghidra - skipping"
+      rm -f "/tmp/haruspex_${lNAME}" 2>/dev/null
       return
     else
       # add unit for our calculated time
@@ -226,10 +231,10 @@ ghidra_analyzer() {
 
   # Ghidra cleanup:
   if [[ -d "${LOG_PATH_MODULE}/ghidra_${lNAME}_${lIDENTIFIER}.rep" ]]; then
-    rm -r "${LOG_PATH_MODULE}/ghidra_${lNAME}_${lIDENTIFIER}.rep" || print_error "[-] Error detected while removing Ghidra log file ghidra_${lNAME}.rep"
+    rm -r -- "${LOG_PATH_MODULE}/ghidra_${lNAME}_${lIDENTIFIER}.rep" || print_error "[-] Error detected while removing Ghidra log file ghidra_${lNAME}.rep"
   fi
   if [[ -f "${LOG_PATH_MODULE}/ghidra_${lNAME}_${lIDENTIFIER}.gpr" ]]; then
-    rm -r "${LOG_PATH_MODULE}/ghidra_${lNAME}_${lIDENTIFIER}.gpr" || print_error "[-] Error detected while removing Ghidra log file ghidra_${lNAME}.gpr"
+    rm -r -- "${LOG_PATH_MODULE}/ghidra_${lNAME}_${lIDENTIFIER}.gpr" || print_error "[-] Error detected while removing Ghidra log file ghidra_${lNAME}.gpr"
   fi
 
   # if Ghidra was not able to produce code we can return now:
@@ -265,7 +270,7 @@ ghidra_analyzer() {
     fi
   done
 
-  semgrep --disable-version-check --metrics=off --severity ERROR --severity WARNING --json --config "${EXT_DIR}"/semgrep-rules-0xdea/rules /tmp/haruspex_"${lNAME}"/* >>"${lSEMGREPLOG}" || print_error "[-] Semgrep error detected on testing ${lNAME}"
+  semgrep --disable-version-check --metrics=off --severity ERROR --severity WARNING --json --config "${EXT_DIR}/semgrep-rules-0xdea/rules" "/tmp/haruspex_${lNAME}" >>"${lSEMGREPLOG}" || print_error "[-] Semgrep error detected on testing ${lNAME}"
 
   # check if there are more details in our log (not only the header with the binary protections)
   if [[ "$(wc -l <"${lSEMGREPLOG}")" -gt 0 ]]; then
@@ -276,7 +281,7 @@ ghidra_analyzer() {
       # check for known linux files
       if [[ -f "${BASE_LINUX_FILES}" ]]; then
         # if we have the base linux config file we are checking it:
-        if grep -E -q "^${lNAME}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+        if grep -F -x -q -- "${lNAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
           # shellcheck disable=SC2153
           print_output "[+] Found ${ORANGE}${lS16_SEMGREP_ISSUES} issues${GREEN} in native binary ${ORANGE}${lNAME}${GREEN} (${CYAN}common linux file: yes${GREEN})${NC}" "" "${lSEMGREPLOG_TXT}"
         else
@@ -292,11 +297,13 @@ ghidra_analyzer() {
       # Todo: highlight the identified code areas in the decompiled code
     else
       print_output "[-] No C/C++ issues found for binary ${ORANGE}${lNAME}${NC}" "no_log"
-      rm "${lSEMGREPLOG}" || print_error "[-] Error detected while removing ${lSEMGREPLOG}"
+      rm -- "${lSEMGREPLOG}" || print_error "[-] Error detected while removing ${lSEMGREPLOG}"
+      rm -rf -- "/tmp/haruspex_${lNAME}" 2>/dev/null
       return
     fi
   else
-    rm "${lSEMGREPLOG}" || print_error "[-] Error detected while removing ${lSEMGREPLOG}"
+    rm -- "${lSEMGREPLOG}" || print_error "[-] Error detected while removing ${lSEMGREPLOG}"
+    rm -rf -- "/tmp/haruspex_${lNAME}" 2>/dev/null
     return
   fi
 
@@ -305,7 +312,7 @@ ghidra_analyzer() {
     mapfile -t lHARUSPEX_FILE_ARR < <(find /tmp/haruspex_"${lNAME}" -type f || true)
     # we only store decompiled code with issues:
     if ! [[ -d "${LOG_PATH_MODULE}"/haruspex_"${lNAME}" ]]; then
-      mkdir "${LOG_PATH_MODULE}"/haruspex_"${lNAME}" || print_error "[-] Error detected while creating ${LOG_PATH_MODULE}/haruspex_${lNAME}"
+      mkdir -- "${LOG_PATH_MODULE}"/haruspex_"${lNAME}" || print_error "[-] Error detected while creating ${LOG_PATH_MODULE}/haruspex_${lNAME}"
     fi
     for lHARUSPEX_FILE in "${lHARUSPEX_FILE_ARR[@]}"; do
       # threading is currently not working because of mangled output
@@ -333,7 +340,7 @@ s16_finish_the_log() {
   for lTMP_FILE in "${lSEMGREPLOG/\.json/}"_"${lNAME}"*.tmp; do
     if [[ -f "${lTMP_FILE}" ]]; then
       cat "${lTMP_FILE}" >>"${lSEMGREPLOG_TXT}" || print_error "[-] Error in logfile processing - ${lTMP_FILE}"
-      rm "${lTMP_FILE}" || true
+      rm -- "${lTMP_FILE}" || true
     fi
   done
 }
@@ -394,6 +401,8 @@ s16_semgrep_logger() {
         # with a normal echo we automatically remove the null bytes which caused issues
         # shellcheck disable=SC2116
         lLINE_NR="$(echo "${lLINE_NR}")"
+        # enforce it now
+        lLINE_NR="$(tr -d '\0' <<<"${lLINE_NR}")"
         # color and mark the identified line in the source file:
         if [[ "${lCODE_LINE}" != *"possible issue identified - semgrep"* ]]; then
           sed -i -r "${lLINE_NR}s/.*/\x1b[32m&\x1b[0m   \/\/possible issue identified - semgrep/" "${lC_SRC_FCT}" || true
@@ -439,7 +448,7 @@ s16_semgrep_logger() {
     lGPT_PRIO=$((lGPT_PRIO + lSEMGREP_CNT))
   fi
   # if it is not a default (known) linux file we increase the priority
-  if ! grep -E -q "^${lNAME}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+  if ! grep -F -x -q -- "${lNAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
     lGPT_PRIO=$((lGPT_PRIO + 1))
   fi
   write_csv_AI_tmp "${LOG_PATH_MODULE}/haruspex_${lNAME}/${lHARUSPEX_FILE_NAME}" "${lGPT_ANCHOR}" "${lGPT_PRIO}" "${GPT_QUESTION}" "${LOG_PATH_MODULE}/haruspex_${lNAME}/${lHARUSPEX_FILE_NAME}" "" ""

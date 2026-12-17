@@ -30,7 +30,7 @@ S115_usermode_emulator() {
 
   if [[ "${QEMULATION}" -eq 1 && "${RTOS}" -eq 0 ]]; then
 
-    if [[ ${IN_DOCKER} -eq 0 ]]; then
+    if [[ "${IN_DOCKER}" -eq 0 ]]; then
       print_output "[!] This module should not be used in developer mode as it could harm your host environment."
     fi
 
@@ -91,7 +91,8 @@ S115_usermode_emulator() {
 
       local lDIR=""
       lDIR=$(pwd)
-      mapfile -t lBIN_EMU_TMP_ARR < <(cd "${R_PATH}" && find . -xdev -ignore_readdir_race -type f ! \( -name "*.ko" -o -name "*.so" -o -name "*.raw" \) -print0 | xargs -r -0 -P 16 -I % sh -c 'file "%" 2>/dev/null | grep "ELF.*executable\|ELF.*shared\ object" | grep -v "version\ .\ (FreeBSD)" | cut -d: -f1 2>/dev/null' && cd "${lDIR}" || exit)
+      # shellcheck disable=SC2016
+      mapfile -t lBIN_EMU_TMP_ARR < <(cd "${R_PATH}" && find . -xdev -ignore_readdir_race -type f ! \( -name "*.ko" -o -name "*.so" -o -name "*.raw" \) -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" 2>/dev/null | grep "ELF.*executable\|ELF.*shared\ object" | grep -v "version\ .\ (FreeBSD)" | cut -d: -f1 2>/dev/null' _ && cd "${lDIR}" || exit)
       # we re-create the lBIN_EMU_ARR array with all unique binaries for every root directory
       # as we have all tested MD5s in lMD5_DONE_INT_ARR (for all root dirs) we test every bin only once
       lBIN_EMU_ARR=()
@@ -268,7 +269,7 @@ copy_firmware() {
 
   if [[ "${lFREE_SPACE}" -gt "${lNEEDED_SPACE}" ]]; then
     print_output "[*] Create a firmware backup for emulation ..."
-    cp -pri "${EMULATION_PATH_BASE}" "${LOG_PATH_MODULE}"/firmware 2>/dev/null
+    cp -pRi -- "${EMULATION_PATH_BASE}" "${LOG_PATH_MODULE}/firmware" 2>/dev/null
     EMULATION_PATH_BASE="${LOG_PATH_MODULE}"/firmware
     print_output "[*] Firmware backup for emulation created in ${ORANGE}${EMULATION_PATH_BASE}${NC}"
   else
@@ -299,43 +300,59 @@ setup_chroot() {
 prepare_emulator() {
   local lR_PATH="${1:-}"
   local lEMULATOR="${2:-}"
+  local lHOST_EMULATOR=""
+  local lEMU_TARGET="${lR_PATH}/${lEMULATOR}"
 
-  if [[ ! -e "${lR_PATH}""/""${lEMULATOR}" ]]; then
+  lHOST_EMULATOR="$(command -v "${lEMULATOR}" || true)"
+  if [[ -z "${lHOST_EMULATOR}" || ! -x "${lHOST_EMULATOR}" ]]; then
+    print_ln "no_log"
+    print_output "[!] Is the qemu package installed?"
+    print_output "$(indent "We can't find it!")"
+    print_output "$(indent "$(red "Terminating Emulation module now.\\n")")"
+    module_end_log S115_usermode_emulator 0
+    exit 1
+  fi
+
+  # Never trust an emulator binary or symlink pre-existing inside the firmware rootfs (CWE-426).
+  if [[ -L "${lEMU_TARGET}" || ! -f "${lEMU_TARGET}" ]] || ! cmp -s -- "${lHOST_EMULATOR}" "${lEMU_TARGET}"; then
 
     sub_module_title "Preparation phase"
 
     print_output "[*] Preparing the environment for usermode emulation"
-    if ! command -v "${lEMULATOR}" >/dev/null; then
-      print_ln "no_log"
-      print_output "[!] Is the qemu package installed?"
-      print_output "$(indent "We can't find it!")"
-      print_output "$(indent "$(red "Terminating Emulation module now.\\n")")"
-      exit 1
-    else
-      cp "$(command -v "${lEMULATOR}")" "${lR_PATH}" || (print_output "[-] Issues in copy emulator process for emulator ${lEMULATOR}" && return)
+    if [[ -e "${lEMU_TARGET}" || -L "${lEMU_TARGET}" ]]; then
+      print_output "[*] Removing untrusted or mismatched emulator binary at ${ORANGE}${lEMU_TARGET}${NC}"
+      rm -rf -- "${lEMU_TARGET}" || {
+        print_output "[-] Issues removing untrusted emulator ${lEMU_TARGET}"
+        return
+      }
     fi
+    cp -- "${lHOST_EMULATOR}" "${lEMU_TARGET}" || {
+      print_output "[-] Issues in copy emulator process for emulator ${lEMULATOR}"
+      return
+    }
 
     if ! [[ -d "${lR_PATH}""/proc" ]]; then
-      mkdir "${lR_PATH}""/proc" 2>/dev/null || true
+      mkdir -- "${lR_PATH}""/proc" 2>/dev/null || true
     fi
 
     if ! [[ -d "${lR_PATH}""/sys" ]]; then
-      mkdir "${lR_PATH}""/sys" 2>/dev/null || true
+      mkdir -- "${lR_PATH}""/sys" 2>/dev/null || true
     fi
 
     if ! [[ -d "${lR_PATH}""/run" ]]; then
-      mkdir "${lR_PATH}""/run" 2>/dev/null || true
+      mkdir -- "${lR_PATH}""/run" 2>/dev/null || true
     fi
 
     if ! [[ -d "${lR_PATH}""/dev/" ]]; then
-      mkdir "${lR_PATH}""/dev/" 2>/dev/null || true
+      mkdir -- "${lR_PATH}""/dev/" 2>/dev/null || true
     fi
 
     if ! mount | grep "${lR_PATH}"/proc >/dev/null; then
       mount proc "${lR_PATH}""/proc" -t proc 2>/dev/null || true
     fi
     if ! mount | grep "${lR_PATH}/run" >/dev/null; then
-      mount -o bind /run "${lR_PATH}""/run" 2>/dev/null || true
+      # mount -o bind /run "${lR_PATH}""/run" 2>/dev/null || true
+      mount -t tmpfs -o nosuid,nodev,noexec,size=64m tmpfs "${lR_PATH}/run" 2>/dev/null || true
     fi
     if ! mount | grep "${lR_PATH}/sys" >/dev/null; then
       # Bind-mounted read-only: the emulated init system (procd/ubus etc.) only needs to
@@ -362,8 +379,8 @@ prepare_emulator() {
     else
       "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" /busybox ash /fixImage_user_mode_emulation.sh | tee -a "${LOG_PATH_MODULE}"/chroot_fixes.txt || print_error "[-] Something weird going wrong in chroot filesystem fixing for ${lR_PATH}"
     fi
-    rm "${lR_PATH}"/fixImage_user_mode_emulation.sh || true
-    rm "${lR_PATH}"/busybox || true
+    rm -- "${lR_PATH}"/fixImage_user_mode_emulation.sh || true
+    rm -- "${lR_PATH}"/busybox || true
     print_bar
   fi
 }
@@ -402,7 +419,7 @@ run_init_test() {
       setup_chroot
     fi
     if [[ -f "${LOG_PATH_MODULE}""/qemu_chroot_check_""${lBIN_EMU_NAME_}"".txt" ]]; then
-      rm "${LOG_PATH_MODULE}""/qemu_chroot_check_""${lBIN_EMU_NAME_}"".txt" || true
+      rm -- "${LOG_PATH_MODULE}""/qemu_chroot_check_""${lBIN_EMU_NAME_}"".txt" || true
     fi
   fi
   run_init_qemu "${lCPU_CONFIG}" "${lBIN_EMU_NAME_}" "${lLOG_FILE_INIT}" "${lEMULATOR}"
@@ -419,7 +436,7 @@ run_init_test() {
 
     for lCPU_CONFIG in "${lCPU_CONFIGS_ARR[@]}"; do
       if [[ -f "${LOG_PATH_MODULE}""/qemu_initx_""${lBIN_EMU_NAME_}"".txt" ]]; then
-        rm "${LOG_PATH_MODULE}""/qemu_initx_""${lBIN_EMU_NAME_}"".txt" || true
+        rm -- "${LOG_PATH_MODULE}""/qemu_initx_""${lBIN_EMU_NAME_}"".txt" || true
       fi
 
       run_init_qemu "${lCPU_CONFIG}" "${lBIN_EMU_NAME_}" "${lLOG_FILE_INIT}" "${lEMULATOR}"
@@ -535,6 +552,8 @@ emulate_strace_run() {
   local lFILENAME_MISSING=""
   local lPATH_MISSING=""
   local lFILENAME_FOUND=""
+  local lROOT_DIR=""
+  local lTARGET_DIR=""
 
   write_log "\\n-----------------------------------------------------------------\\n" "${lLOG_FILE_STRACER}"
 
@@ -593,6 +612,19 @@ emulate_strace_run() {
         write_log "[*] Trying to identify this missing file: ${ORANGE}${lFILENAME_MISSING}${NC}" "${lLOG_FILE_STRACER}"
         lPATH_MISSING=$(dirname "${MISSING_AREA}")
 
+        # the path comes from the emulated binary: refuse ../ segments and any directory that resolves
+        # (also through symlinks in the firmware root) outside of the emulation root
+        if [[ "/${MISSING_AREA}/" == *"/../"* ]]; then
+          write_log "[-] Ignoring missing area with ../ segments: ${ORANGE}${MISSING_AREA}${NC}" "${lLOG_FILE_STRACER}"
+          continue
+        fi
+        lROOT_DIR=$(realpath -m -- "${R_PATH}")
+        lTARGET_DIR=$(realpath -m -- "${lROOT_DIR}/${lPATH_MISSING}")
+        if [[ "${lTARGET_DIR}" != "${lROOT_DIR}" && "${lTARGET_DIR}" != "${lROOT_DIR}/"* ]]; then
+          write_log "[-] Ignoring missing area outside of the emulation root: ${ORANGE}${MISSING_AREA}${NC}" "${lLOG_FILE_STRACER}"
+          continue
+        fi
+
         lFILENAME_FOUND=$(find "${EMULATION_PATH_BASE}" -xdev -ignore_readdir_race -name "${lFILENAME_MISSING}" 2>/dev/null | sort -u | head -1 || true)
         if [[ "${lFILENAME_FOUND}" == *"/proc/"* || "${lFILENAME_FOUND}" == *"/sys/"* || "${lFILENAME_FOUND}" == *"/dev/"* ]]; then
           continue
@@ -601,17 +633,17 @@ emulate_strace_run() {
           write_log "[*] Possible matching file found: ${ORANGE}${lFILENAME_FOUND}${NC}" "${lLOG_FILE_STRACER}"
         fi
 
-        if [[ ! -d "${R_PATH}""${lPATH_MISSING}" ]]; then
-          write_log "[*] Creating directory ${ORANGE}${R_PATH}${lPATH_MISSING}${NC}" "${lLOG_FILE_STRACER}"
-          mkdir -p "${R_PATH}""${lPATH_MISSING}" 2>/dev/null || true
+        if [[ ! -d "${lTARGET_DIR}" ]]; then
+          write_log "[*] Creating directory ${ORANGE}${lTARGET_DIR}${NC}" "${lLOG_FILE_STRACER}"
+          mkdir -p -- "${lTARGET_DIR}" 2>/dev/null || true
           # continue
         fi
         if [[ -n "${lFILENAME_FOUND}" ]]; then
-          write_log "[*] Copy file ${ORANGE}${lFILENAME_FOUND}${NC} to ${ORANGE}${R_PATH}${lPATH_MISSING}/${NC}" "${lLOG_FILE_STRACER}"
+          write_log "[*] Copy file ${ORANGE}${lFILENAME_FOUND}${NC} to ${ORANGE}${lTARGET_DIR}/${NC}" "${lLOG_FILE_STRACER}"
           local lOUTPUT=""
           lOUTPUT=$(file -b "${lFILENAME_FOUND}")
           if [[ "${lOUTPUT}" != *"(named pipe)" ]]; then
-            cp -L "${lFILENAME_FOUND}" "${R_PATH}""${lPATH_MISSING}" 2>/dev/null || true
+            cp -L -- "${lFILENAME_FOUND}" "${lTARGET_DIR}" 2>/dev/null || true
           fi
           continue
         else
@@ -687,28 +719,28 @@ emulate_binary() {
   fi
 
   for lPARAM in "${lEMULATION_PARAMS_ARR[@]}"; do
-    [[ -z "${lPARAM}" ]] && lPARAM="NONE"
-
+    local lPARAM_ARR=()
+    [[ -n "${lPARAM}" ]] && lPARAM_ARR=("${lPARAM}")
     [[ "${STRICT_MODE}" -eq 1 ]] && set +e
     if [[ -z "${lCPU_CONFIG}" ]] || [[ "${lCPU_CONFIG}" == "NONE" ]]; then
-      write_log "[*] Emulating binary ${ORANGE}${lBINARY_MIN_PATH}${NC} with parameter ${ORANGE}${lPARAM}${NC}" "${lLOG_FILE_BIN}"
+      write_log "[*] Emulating binary ${ORANGE}${lBINARY_MIN_PATH}${NC} with parameter ${ORANGE}${lPARAM:-NONE}${NC}" "${lLOG_FILE_BIN}"
       if [[ "${CHROOT}" == "jchroot" ]] || grep -q "jchroot" "${TMP_DIR}"/chroot_mode.tmp; then
-        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" -- ./"${lEMULATOR}" "${lBINARY_MIN_PATH}" "${lPARAM}" &>>"${lLOG_FILE_BIN}" || true &
+        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" -- ./"${lEMULATOR}" "${lBINARY_MIN_PATH}" "${lPARAM_ARR[@]}" &>>"${lLOG_FILE_BIN}" || true &
         local lPID="$!"
         disown "${lPID}" 2>/dev/null || true
       else
-        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" ./"${lEMULATOR}" "${lBINARY_MIN_PATH}" "${lPARAM}" &>>"${lLOG_FILE_BIN}" || true &
+        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" ./"${lEMULATOR}" "${lBINARY_MIN_PATH}" "${lPARAM_ARR[@]}" &>>"${lLOG_FILE_BIN}" || true &
         local lPID="$!"
         disown "${lPID}" 2>/dev/null || true
       fi
     else
-      write_log "[*] Emulating binary ${ORANGE}${lBINARY_MIN_PATH}${NC} with parameter ${ORANGE}${lPARAM}${NC} and cpu configuration ${ORANGE}${lCPU_CONFIG}${NC}" "${lLOG_FILE_BIN}"
+      write_log "[*] Emulating binary ${ORANGE}${lBINARY_MIN_PATH}${NC} with parameter ${ORANGE}${lPARAM:-NONE}${NC} and cpu configuration ${ORANGE}${lCPU_CONFIG}${NC}" "${lLOG_FILE_BIN}"
       if [[ "${CHROOT}" == "jchroot" ]] || grep -q "jchroot" "${TMP_DIR}"/chroot_mode.tmp; then
-        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" -- ./"${lEMULATOR}" -cpu "${lCPU_CONFIG}" "${lBINARY_MIN_PATH}" "${lPARAM}" &>>"${lLOG_FILE_BIN}" || true &
+        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" -- ./"${lEMULATOR}" -cpu "${lCPU_CONFIG}" "${lBINARY_MIN_PATH}" "${lPARAM_ARR[@]}" &>>"${lLOG_FILE_BIN}" || true &
         local lPID="$!"
         disown "${lPID}" 2>/dev/null || true
       else
-        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" ./"${lEMULATOR}" -cpu "${lCPU_CONFIG}" "${lBINARY_MIN_PATH}" "${lPARAM}" &>>"${lLOG_FILE_BIN}" || true &
+        timeout --preserve-status --signal SIGINT "${QRUNTIME}" "${CHROOT}" "${OPTS[@]}" "${lR_PATH}" ./"${lEMULATOR}" -cpu "${lCPU_CONFIG}" "${lBINARY_MIN_PATH}" "${lPARAM_ARR[@]}" &>>"${lLOG_FILE_BIN}" || true &
         local lPID="$!"
         disown "${lPID}" 2>/dev/null || true
       fi
@@ -755,7 +787,8 @@ check_disk_space_emu() {
   local lCRITICAL_FILES_ARR=()
   local lKILL_PROC_NAME=""
 
-  mapfile -t lCRITICAL_FILES_ARR < <(find "${LOG_PATH_MODULE}" -xdev -maxdepth 1 -type f -size +"${QEMU_KILL_SIZE}" -print0 2>/dev/null | xargs -r -0 -P 16 -I % sh -c 'basename -s .txt % 2>/dev/null' || true)
+  # shellcheck disable=SC2016
+  mapfile -t lCRITICAL_FILES_ARR < <(find "${LOG_PATH_MODULE}" -xdev -maxdepth 1 -type f -size +"${QEMU_KILL_SIZE}" -print0 2>/dev/null | xargs -r -0 -P 16 -n 1 sh -c 'basename -s .txt -- "$1" 2>/dev/null' _ || true)
   for lKILL_PROC_NAME in "${lCRITICAL_FILES_ARR[@]}"; do
     lKILL_PROC_NAME="${lKILL_PROC_NAME/qemu_tmp_/}"
     lKILL_PROC_NAME="${lKILL_PROC_NAME/qemu_initx_/}"
@@ -836,7 +869,7 @@ s115_cleanup() {
   local lBINARY_FROM_LOG=""
   local lLOG_FILE=""
 
-  # rm "${LOG_PATH_MODULE}""/stracer_*.txt" 2>/dev/null || true
+  # rm -- "${LOG_PATH_MODULE}""/stracer_*.txt" 2>/dev/null || true
 
   # if no emulation at all was possible the $lEMULATOR variable is not defined
   if [[ -n "${lEMULATOR}" ]]; then
@@ -852,8 +885,8 @@ s115_cleanup() {
   kill -9 "${PID_killer}" >/dev/null || true
 
   print_output "[*] Cleaning the emulation environment\\n" "no_log"
-  find "${EMULATION_PATH_BASE}" -xdev -iname "qemu*static" -exec rm {} \; 2>/dev/null || true
-  find "${EMULATION_PATH_BASE}" -xdev -iname "*.core" -exec rm {} \; 2>/dev/null || true
+  find "${EMULATION_PATH_BASE}" -xdev -iname "qemu*static" -exec rm -- {} \; 2>/dev/null || true
+  find "${EMULATION_PATH_BASE}" -xdev -iname "*.core" -exec rm -- {} \; 2>/dev/null || true
 
   print_ln "no_log"
   print_output "[*] Umounting proc, sys and run" "no_log"
@@ -883,18 +916,18 @@ s115_cleanup() {
       # print_output "[*] LOG_FILE: $lLOG_FILE - Lines: $lLINES_OF_LOG" "no_log"
       if ! [[ -s "${lLOG_FILE}" ]] || [[ "${lLINES_OF_LOG}" -eq 0 ]]; then
         # print_output "[*] Removing empty log file: $lLOG_FILE" "no_log"
-        rm "${lLOG_FILE}" 2>/dev/null || true
+        rm -- "${lLOG_FILE}" 2>/dev/null || true
         continue
       fi
       lBINARY_FROM_LOG=$(basename "${lLOG_FILE}")
-      lBINARY_FROM_LOG=$(echo "${lBINARY_FROM_LOG}" | cut -d_ -f3 | sed 's/.txt$//')
+      lBINARY_FROM_LOG=$(echo "${lBINARY_FROM_LOG}" | cut -d_ -f3- | sed 's/.txt$//')
       print_output "[+]""${NC}"" Emulated binary ""${GREEN}""${lBINARY_FROM_LOG}""${NC}"" generated output in ""${GREEN}""${lLOG_FILE}""${NC}""." "" "${lLOG_FILE}"
     done
   fi
   # if we created a backup for emulation - lets delete it now
   if [[ -d "${LOG_PATH_MODULE}/firmware" ]]; then
     print_output "[*] Remove firmware copy from emulation directory." "no_log"
-    rm -r "${LOG_PATH_MODULE}"/firmware || true
+    rm -r -- "${LOG_PATH_MODULE}/firmware" || true
   fi
 }
 
@@ -982,7 +1015,7 @@ creating_dev_area() {
 
   if ! [[ -d "${lR_PATH}"/dev/mtd ]]; then
     print_output "[*] Creating and populating /dev/mtd"
-    mkdir -p "${lR_PATH}"/dev/mtd 2>/dev/null || true
+    mkdir -p -- "${lR_PATH}"/dev/mtd 2>/dev/null || true
     mknod -m 644 "${lR_PATH}"/dev/mtd/0 c 90 0 2>/dev/null || true
     mknod -m 644 "${lR_PATH}"/dev/mtd/1 c 90 2 2>/dev/null || true
     mknod -m 644 "${lR_PATH}"/dev/mtd/2 c 90 4 2>/dev/null || true
@@ -1021,7 +1054,7 @@ creating_dev_area() {
 
   if ! [[ -d "${lR_PATH}"/dev/mtdblock ]]; then
     print_output "[*] Creating and populating /dev/mtdblock"
-    mkdir -p "${lR_PATH}"/dev/mtdblock 2>/dev/null || true
+    mkdir -p -- "${lR_PATH}"/dev/mtdblock 2>/dev/null || true
     mknod -m 644 "${lR_PATH}"/dev/mtdblock/0 b 31 0 2>/dev/null || true
     mknod -m 644 "${lR_PATH}"/dev/mtdblock/1 b 31 1 2>/dev/null || true
     mknod -m 644 "${lR_PATH}"/dev/mtdblock/2 b 31 2 2>/dev/null || true
@@ -1049,12 +1082,12 @@ creating_dev_area() {
 
   if ! [[ -d "${lR_PATH}"/dev/tts ]]; then
     print_output "[*] Creating and populating /dev/tts"
-    mkdir -p "${lR_PATH}"/dev/tts 2>/dev/null || true
+    mkdir -p -- "${lR_PATH}"/dev/tts 2>/dev/null || true
     mknod -m 660 "${lR_PATH}"/dev/tts/0 c 4 64 2>/dev/null || true
     mknod -m 660 "${lR_PATH}"/dev/tts/1 c 4 65 2>/dev/null || true
     mknod -m 660 "${lR_PATH}"/dev/tts/2 c 4 66 2>/dev/null || true
     mknod -m 660 "${lR_PATH}"/dev/tts/3 c 4 67 2>/dev/null || true
   fi
 
-  chown -v root:tty "${lR_PATH}""/dev/"{console,ptmx,tty} >/dev/null 2>&1 || true
+  chown -v root:tty "${lR_PATH}/dev/"{console,ptmx,tty} >/dev/null 2>&1 || true
 }

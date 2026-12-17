@@ -8,6 +8,7 @@
 #
 # EMBA is licensed under GPLv3
 # SPDX-License-Identifier: GPL-3.0-only
+# Contributor(s): Mihai Macarie
 #
 
 # shellcheck disable=SC1091,SC2034
@@ -95,6 +96,14 @@ teardown() {
   [ -n "${result}" ]
 }
 
+@test "write_csv_log_to_path preserves CSV formatting" {
+  local lCSV_LOG="${LOG_DIR}/custom.csv"
+
+  write_csv_log_to_path "${lCSV_LOG}" "source" "first" "second"
+
+  [ "$(<"${lCSV_LOG}")" = "source;first;second;;" ]
+}
+
 @test "format_log strips ANSI codes when FORMAT_LOG=0" {
   FORMAT_LOG=0
   result="$(format_log $'\\033[0;32mtest\\033[0m')"
@@ -109,6 +118,59 @@ teardown() {
 
 @test "print_ln outputs newline" {
   run print_ln "no_log"
+  [ "${status}" -eq 0 ]
+}
+
+@test "print_output preserves internal newlines" {
+  result="$(print_output $'[*] first line\nsecond line')"
+  result="$(strip_color_codes "${result}")"
+  [[ "${result}" == *$'first line\nsecond line'* ]]
+}
+
+@test "print_output preserves multiline messages in log files" {
+  run print_output $'[*] first line\nsecond line' "" "f15#anchor"
+  [ "${status}" -eq 0 ]
+  result="$(tr -d '\r' <"${LOG_FILE}")"
+  [ "${result}" = $'[*] first line\nsecond line\n[REF] f15#anchor' ]
+}
+
+@test "print_output does not add a blank line before REF links" {
+  run print_output $'[+] test line\n' "" "f15#anchor"
+  [ "${status}" -eq 0 ]
+  result="$(tr -d '\r' <"${LOG_FILE}")"
+  [ "${result}" = $'[+] test line\n[REF] f15#anchor' ]
+}
+
+@test "print_output does not add a blank line before REF links with colored logs" {
+  FORMAT_LOG=1
+  run print_output $'[+] test line\n' "" "f15#anchor"
+  [ "${status}" -eq 0 ]
+  result="$(strip_color_codes "$(tr -d '\r' <"${LOG_FILE}")")"
+  [ "${result}" = $'[+] test line\n[REF] f15#anchor' ]
+}
+
+@test "print_output strips carriage returns from CRLF messages" {
+  run print_output $'[+] test line\r\n' "" "f15#anchor"
+  [ "${status}" -eq 0 ]
+  ! grep -qF $'\r\r' "${LOG_FILE}"
+  result="$(tr -d '\r' <"${LOG_FILE}")"
+  [ "${result}" = $'[+] test line\n[REF] f15#anchor' ]
+}
+
+@test "write_json_module_log omits invalid fragments without leaving a trailing comma" {
+  export JSON_DIR="${LOG_DIR}/json_logs"
+  export LOG_PATH_MODULE="${LOG_DIR}/s12_binary_protection"
+  export LOG_FILE_NAME="s12_binary_protection.txt"
+  export ERROR_LOG="${LOG_DIR}/emba_error.log"
+  mkdir -p "${JSON_DIR}" "${LOG_PATH_MODULE}"
+  printf '%s\n' '{"binary":"one"}' >"${LOG_PATH_MODULE}/JSON_tmp_1_s12.json"
+  printf '%s\n' '{"binary":"two"}' >"${LOG_PATH_MODULE}/JSON_tmp_2_s12.json"
+  printf '%s\n' '{' >"${LOG_PATH_MODULE}/JSON_tmp_3_s12.json"
+  touch "${LOG_PATH_MODULE}/JSON_tmp_4_s12.json"
+
+  run write_json_module_log
+  [ "${status}" -eq 0 ]
+  run jq -e '. == [{"binary":"one"}, {"binary":"two"}]' "${JSON_DIR}/s12_binary_protection.json"
   [ "${status}" -eq 0 ]
 }
 

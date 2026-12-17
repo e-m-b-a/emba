@@ -30,7 +30,7 @@ S22_php_check() {
   export S22_PHPINFO_ISSUES=0
   export S22_SEMGREP_ISSUES=0
 
-  if [[ ${PHP_CHECK} -eq 1 ]]; then
+  if [[ "${PHP_CHECK}" -eq 1 ]]; then
     mapfile -t lPHP_SCRIPTS_ARR < <(grep "PHP script" "${P99_CSV_LOG}" | cut -d ';' -f2 | sort -u || true)
     write_csv_log "Script path" "PHP issue" "source (e.g. semgrep)" "common linux file"
     s22_vuln_check_caller "${lPHP_SCRIPTS_ARR[@]}"
@@ -117,8 +117,8 @@ s22_vuln_check_semgrep() {
       local lGPT_PRIO_=5
       local lAI_ANCHOR=""
 
-      [[ ! -d "${LOG_PATH_MODULE}"/semgrep_sources/ ]] && mkdir "${LOG_PATH_MODULE}"/semgrep_sources/
-      [[ ! -d "${lS22_SOURCE_DIR}" ]] && mkdir -p "${lS22_SOURCE_DIR}"
+      [[ ! -d "${LOG_PATH_MODULE}"/semgrep_sources/ ]] && mkdir -- "${LOG_PATH_MODULE}"/semgrep_sources/
+      [[ ! -d "${lS22_SOURCE_DIR}" ]] && mkdir -p -- "${lS22_SOURCE_DIR}"
 
       lSEMG_ISSUE_NAME=$(echo "${lSEMG_SOURCE_NOTE}" | tr ' ' '\n' | grep "^name=")
       lSEMG_ISSUE_NAME="${lSEMG_ISSUE_NAME/name=\"/}"
@@ -141,7 +141,7 @@ s22_vuln_check_semgrep() {
 
       if [[ "${AI_OPTION}" -gt 0 ]]; then
         lAI_ANCHOR="$(openssl rand -hex 8)"
-        if ! grep -E -q "^${lSEMG_SOURCE_FILE_NAME}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+        if ! grep -F -x -q -- "${lSEMG_SOURCE_FILE_NAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
           lGPT_PRIO_=$((lGPT_PRIO_ + 1))
         else
           # on well known files we lower the priority
@@ -227,14 +227,14 @@ s22_vuln_check() {
   local lGPT_PRIO_=4
   local lAI_ANCHOR=""
   if [[ "${lVULNS}" -gt 0 ]]; then
-    [[ ! -d "${lS22_SOURCE_DIR}" ]] && mkdir -p "${lS22_SOURCE_DIR}"
+    [[ ! -d "${lS22_SOURCE_DIR}" ]] && mkdir -p -- "${lS22_SOURCE_DIR}"
     # check if this is common linux file:
     local lCOMMON_FILES_FOUND=""
     local lCFF=""
     if [[ -f "${BASE_LINUX_FILES}" ]]; then
       lCOMMON_FILES_FOUND=" (${RED}common linux file: no${GREEN})"
       lCFF="no"
-      if grep -q "^${lPHP_SCRIPT_NAME}\$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+      if grep -F -x -q -- "${lPHP_SCRIPT_NAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
         lCOMMON_FILES_FOUND=" (${CYAN}common linux file: yes${GREEN})"
         lCFF="yes"
         lGPT_PRIO_=1
@@ -267,7 +267,7 @@ s22_vuln_check() {
     echo "${lVULNS}" >>"${TMP_DIR}"/S22_VULNS.tmp
   else
     # print_output "[*] Warning: No VULNS detected in $lPHP_LOG" "no_log"
-    rm "${lPHP_LOG}" 2>/dev/null || true
+    rm -- "${lPHP_LOG}" 2>/dev/null || true
   fi
 }
 
@@ -278,6 +278,7 @@ s22_check_php_ini() {
   local lPHP_INI_WARNINGS=0
   local lPHP_INI_FILES_ARR=()
   local lPHP_FILE=""
+  local lPHP_PATH=""
   local lINISCAN_RESULT_ARR=()
   local lINI_RESULT_LINE=""
   local lPHP_INISCAN_PATH="${EXT_DIR}/iniscan/vendor/bin/iniscan"
@@ -292,7 +293,8 @@ s22_check_php_ini() {
   disable_strict_mode "${STRICT_MODE}"
   for lPHP_FILE in "${lPHP_INI_FILES_ARR[@]}"; do
     # print_output "[*] iniscan check of $(print_path "${lPHP_FILE}")"
-    mapfile -t lINISCAN_RESULT_ARR < <("${lPHP_INISCAN_PATH}" scan --path="${lPHP_FILE/;*/}" || true)
+    lPHP_PATH=$(cut -d ';' -f2 <<<"${lPHP_FILE}")
+    mapfile -t lINISCAN_RESULT_ARR < <("${lPHP_INISCAN_PATH}" scan --path="${lPHP_PATH}" || true)
     for lINI_RESULT_LINE in "${lINISCAN_RESULT_ARR[@]}"; do
       local lLIMIT_CHECK=""
       # nosemgrep
@@ -328,7 +330,7 @@ s22_check_php_ini() {
     done
     if [[ "${S22_PHP_INI_ISSUES}" -gt 0 ]]; then
       print_ln
-      print_output "[+] Found ${ORANGE}${S22_PHP_INI_ISSUES}${GREEN} PHP configuration issues in php config file :${ORANGE} $(print_path "${lPHP_FILE/;*/}")"
+      print_output "[+] Found ${ORANGE}${S22_PHP_INI_ISSUES}${GREEN} PHP configuration issues in php config file :${ORANGE} $(print_path "${lPHP_PATH}")"
       print_ln
     else
       print_output "[-] No PHP.ini issues found"
@@ -346,6 +348,8 @@ add_recommendations() {
   if [[ ${lVALUE} == *"M"* ]]; then
     lLIMIT="${lVALUE//M/}"
   fi
+
+  [[ "${lLIMIT}" =~ ^[0-9]+$ ]] || return 0
 
   if [[ ${lKEY} == *"memory_limit"* ]] && [[ $((lLIMIT)) -gt 50 ]]; then
     return 1

@@ -23,6 +23,10 @@ S65_config_file_check() {
 
   local lNEG_LOG=0
   export CONF_FILES_ARR=()
+  export FSTAB_USER_FILES=()
+  export FSTAB_PASS_FILES=()
+
+  write_csv_log "type" "file"
 
   scan_config
   check_fstab
@@ -46,6 +50,7 @@ scan_config() {
     print_output "[+] Found ""${#CONF_FILES_ARR[@]}"" possible configuration files:"
     for lCONFIG_FILE in "${CONF_FILES_ARR[@]}"; do
       print_output "$(indent "$(orange "$(print_path "${lCONFIG_FILE}")")")"
+      write_csv_log "config file" "${lCONFIG_FILE}"
     done
   else
     print_output "[-] No configuration files found"
@@ -60,14 +65,17 @@ check_fstab() {
   mapfile -t lFSTAB_ARR < <(mod_path "/ETC_PATHS/fstab")
 
   if [[ ${#lFSTAB_ARR[@]} -gt 0 ]]; then
-    readarray -t FSTAB_USER_FILES < <(printf '%s' "$(find "${lFSTAB_ARR[@]}" "${EXCL_FIND[@]}" -xdev -print0 | xargs -r -0 -P 16 -I % sh -c 'grep "username" "%"' 2>/dev/null || true)")
-    readarray -t FSTAB_PASS_FILES < <(printf '%s' "$(find "${lFSTAB_ARR[@]}" "${EXCL_FIND[@]}" -xdev -print0 | xargs -r -0 -P 16 -I % sh -c 'grep "password" "%"' 2>/dev/null || true)")
+    # shellcheck disable=SC2016
+    readarray -t FSTAB_USER_FILES < <(printf '%s' "$(find "${lFSTAB_ARR[@]}" "${EXCL_FIND[@]}" -xdev -print0 | xargs -r -0 -P 16 -n 1 sh -c 'grep -- "username" "$1"' _ 2>/dev/null || true)")
+    # shellcheck disable=SC2016
+    readarray -t FSTAB_PASS_FILES < <(printf '%s' "$(find "${lFSTAB_ARR[@]}" "${EXCL_FIND[@]}" -xdev -print0 | xargs -r -0 -P 16 -n 1 sh -c 'grep -- "password" "$1"' _ 2>/dev/null || true)")
   fi
 
   if [[ ${#FSTAB_USER_FILES[@]} -gt 0 ]]; then
     print_output "[+] Found ""${#FSTAB_USER_FILES[@]}"" fstab files with user details included:"
     for lFSTAB_FILE in "${FSTAB_USER_FILES[@]}"; do
       print_output "$(indent "$(print_path "${lFSTAB_FILE}")")"
+      write_csv_log "fstab user details" "${lFSTAB_FILE}"
     done
     print_ln "no_log"
   else
@@ -78,6 +86,7 @@ check_fstab() {
     print_output "[+] Found ""${#FSTAB_PASS_FILES[@]}"" fstab files with password credentials included:"
     for lFSTAB_FILE in "${FSTAB_PASS_FILES[@]}"; do
       print_output "$(indent "$(print_path "${lFSTAB_FILE}")")"
+      write_csv_log "fstab password" "${lFSTAB_FILE}"
     done
     print_ln "no_log"
   else

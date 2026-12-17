@@ -6,6 +6,7 @@
   * live - used in system emulation engine only
   * multi_grep - for multiple grep commands that must match
 * licenses: one or more matching licenses
+* links: one or more URLs of the component (project homepage or source repository)
 * grep_commands: grep commands that are executed for identification
 * vendor_names: one or multiple vendor names that are used for CVE identification
 * product_names: one or multiple product names that are used for CVE identification
@@ -23,6 +24,9 @@
   ],
   "licenses": [
     "GPL-2.0-only"
+  ],
+  "links": [
+    "https://busybox.net/"
   ],
   "grep_commands": [
     "\"BusyBox\\ v[0-9](\\.[0-9]+)+?.*\\ Built-in\\ shell\"",

@@ -23,7 +23,7 @@ F50_base_aggregator() {
   pre_module_reporter "${FUNCNAME[0]}"
 
   if [[ "${RESTART}" -eq 1 ]] && [[ -f "${LOG_FILE}" ]]; then
-    rm "${LOG_FILE}"
+    rm -- "${LOG_FILE}"
   fi
 
   get_data
@@ -515,6 +515,7 @@ output_binaries() {
       write_link "s14"
     fi
     write_csv_log "strcpy" "${STRCPY_CNT}" "NA" "NA" "NA" "NA" "NA" "NA" "NA"
+    print_ln
   fi
 
   local lDATA_GENERATED=0
@@ -604,23 +605,23 @@ binary_fct_output() {
   local lBINS_CWE_CHCK_CNT=0
   local lBINS_SEMGREP_CNT=0
 
-  if grep -q "${BINARY}" "${S12_LOG}" 2>/dev/null; then
-    if grep "${BINARY}" "${S12_LOG}" | grep -o -q "No RELRO"; then
+  if grep -F -q -- "${BINARY}" "${S12_LOG}" 2>/dev/null; then
+    if grep -F -- "${BINARY}" "${S12_LOG}" | grep -o -q "No RELRO"; then
       lBIN_RELRO_STRING="${RED_}""No RELRO${NC_}"
     else
       lBIN_RELRO_STRING="${GREEN_}""RELRO   ${NC_}"
     fi
-    if grep "${BINARY}" "${S12_LOG}" | grep -o -q "No Canary found"; then
+    if grep -F -- "${BINARY}" "${S12_LOG}" | grep -o -q "No Canary found"; then
       lBIN_CANARY_STRING="${RED_}""No Canary${NC_}"
     else
       lBIN_CANARY_STRING="${GREEN_}""Canary   ${NC_}"
     fi
-    if grep "${BINARY}" "${S12_LOG}" | grep -o -q "NX disabled"; then
+    if grep -F -- "${BINARY}" "${S12_LOG}" | grep -o -q "NX disabled"; then
       lBIN_NX_STRING="${RED_}""NX disabled${NC_}"
     else
       lBIN_NX_STRING="${GREEN_}""NX enabled ${NC_}"
     fi
-    if grep "${BINARY}" "${S12_LOG}" | grep -o -q "No Symbols"; then
+    if grep -F -- "${BINARY}" "${S12_LOG}" | grep -o -q "No Symbols"; then
       lBIN_SYMBOLS_STRING="${GREEN_}""No Symbols${NC_}"
     else
       lBIN_SYMBOLS_STRING="${RED_}""Symbols   ${NC_}"
@@ -633,8 +634,8 @@ binary_fct_output() {
   fi
 
   # networking
-  if grep -q "/${BINARY} " "${CSV_DIR}"/s1[34]_*.csv 2>/dev/null; then
-    if grep "/${BINARY} " "${CSV_DIR}"/s1[34]_*.csv | cut -d\; -f5 | sort -u | grep -o -q "no"; then
+  if grep -F -q -- "/${BINARY} " "${CSV_DIR}"/s1[34]_*.csv 2>/dev/null; then
+    if grep -F -- "/${BINARY} " "${CSV_DIR}"/s1[34]_*.csv | cut -d\; -f5 | sort -u | grep -o -q "no"; then
       lBINS_NETWORKING_CNT="${GREEN_}""No Networking     ${NC_}"
     else
       lBINS_NETWORKING_CNT="${RED_}""Networking        ${NC_}"
@@ -667,7 +668,7 @@ binary_fct_output() {
     [[ "${lBINS_CWE_CHCK_CNT:-0}" -eq 0 ]] && lBINS_CWE_CHCK_CNT="NA"
 
     # if we have the base linux config file we are checking it:
-    if grep -E -q "^${BINARY}$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+    if grep -F -x -q -- "${BINARY}" "${BASE_LINUX_FILES}" 2>/dev/null; then
       printf "${GREEN_}\t%-5.5s| %-15.15s | common linux file: yes | Vulns: %-4.4s / %-4.4s | %-14.14s | %-15.15s | %-16.16s | %-15.15s | %-18.18s |${NC}\n" "${F_COUNTER}" "${BINARY}" "${lBINS_CWE_CHCK_CNT}" "${lBINS_SEMGREP_CNT}" "${lBIN_RELRO_STRING}" "${lBIN_CANARY_STRING}" "${lBIN_NX_STRING}" "${lBIN_SYMBOLS_STRING}" "${lBINS_NETWORKING_CNT}" | tee -a "${LOG_FILE}"
     else
       printf "${ORANGE_}\t%-5.5s| %-15.15s | common linux file: no  | Vulns: %-4.4s / %-4.4s | %-14.14s | %-15.15s | %-16.16s | %-15.15s | %-18.18s |${NC}\n" "${F_COUNTER}" "${BINARY}" "${lBINS_CWE_CHCK_CNT}" "${lBINS_SEMGREP_CNT}" "${lBIN_RELRO_STRING}" "${lBIN_CANARY_STRING}" "${lBIN_NX_STRING}" "${lBIN_SYMBOLS_STRING}" "${lBINS_NETWORKING_CNT}" | tee -a "${LOG_FILE}"
@@ -882,7 +883,7 @@ get_data() {
     mapfile -t LINUX_DISTRIS_ARR < <(grep "Version information found" "${S06_LOG}" | cut -d\  -f5- | sed 's/ in file .*//' | sort -u || true)
   fi
   if ! [[ "${FILE_ARR_COUNT-0}" -gt 0 ]]; then
-    FILE_ARR_COUNT=$(wc -l <"${P99_CSV_LOG}" || true)
+    [[ -f "${P99_CSV_LOG}" ]] && FILE_ARR_COUNT=$(wc -l <"${P99_CSV_LOG}" || true)
     DETECTED_DIR=$(find "${FIRMWARE_PATH_CP}" -type d 2>/dev/null | wc -l || true)
   fi
   if [[ -f "${S13_LOG}" ]]; then
@@ -978,14 +979,14 @@ get_data() {
     TOTAL_CWE_CNT=$(grep -a "\[\*\]\ Statistics:" "${S17_LOG}" | cut -d: -f2 || true)
     TOTAL_CWE_BINS=$(grep -a "\[\*\]\ Statistics:" "${S17_LOG}" | cut -d: -f3 || true)
   fi
-  if [[ -f "${L10_SYS_EMU_RESULTS}" ]]; then
-    BOOTED=$(grep -c "Booted yes;" "${L10_SYS_EMU_RESULTS}" || true)
-    ICMP=$(grep -c "ICMP ok;" "${L10_SYS_EMU_RESULTS}" || true)
-    TCP_0=$(grep -c "TCP-0 ok;" "${L10_SYS_EMU_RESULTS}" || true)
-    TCP=$(grep -c "TCP ok;" "${L10_SYS_EMU_RESULTS}" || true)
-    IP_ADDR_CNT=$(grep -e "Booted yes;\|ICMP ok;\|TCP-0 ok;\|TCP ok" "${L10_SYS_EMU_RESULTS}" | grep -E -c "IP\ address:\ [0-9]+" || true)
+  if [[ -f "${L10_CSV_LOG}" ]]; then
+    BOOTED=$(grep -c "Booted yes;" "${L10_CSV_LOG}" || true)
+    ICMP=$(grep -c "ICMP ok;" "${L10_CSV_LOG}" || true)
+    TCP_0=$(grep -c "TCP-0 ok;" "${L10_CSV_LOG}" || true)
+    TCP=$(grep -c "TCP ok;" "${L10_CSV_LOG}" || true)
+    IP_ADDR_CNT=$(grep -e "Booted yes;\|ICMP ok;\|TCP-0 ok;\|TCP ok" "${L10_CSV_LOG}" | grep -E -c "IP\ address:\ [0-9]+" || true)
     # we make something like this: "bridge-default-normal"
-    L10_EMULATION_MODE=$(grep -e "Booted yes;\|ICMP ok;\|TCP-0 ok;\|TCP ok" "${L10_SYS_EMU_RESULTS}" | cut -d\; -f10 | sed 's/Network mode: //g' | tr -d '[:blank:]' | cut -d\( -f1 | sort -u | tr '\n' '-' | sed 's/-$//g' || true)
+    L10_EMULATION_MODE=$(grep -e "Booted yes;\|ICMP ok;\|TCP-0 ok;\|TCP ok" "${L10_CSV_LOG}" | cut -d\; -f10 | sed 's/Network mode: //g' | tr -d '[:blank:]' | cut -d\( -f1 | sort -u | tr '\n' '-' | sed 's/-$//g' || true)
   fi
   if [[ -f "${L20_LOG}" ]]; then
     # NMAP_UP=$(grep -a "\[\*\]\ Statistics:" "${L15_LOG}" | cut -d: -f2 || true)
@@ -1078,7 +1079,7 @@ os_detector() {
           SYSTEM+=" / v${lSYSTEM_VERSION}"
           VERIFIED=1
         done
-        if [[ ${VERIFIED} -eq 1 ]]; then
+        if [[ "${VERIFIED}" -eq 1 ]]; then
           print_os "${SYSTEM}"
         fi
       fi
@@ -1086,7 +1087,7 @@ os_detector() {
   fi
 
   #### The following check is needed if the aggreagator has failed till now
-  if [[ ${VERIFIED} -eq 0 && -f "${S03_LOG}" ]]; then
+  if [[ "${VERIFIED}" -eq 0 && -f "${S03_LOG}" ]]; then
     # the OS was not verified in the first step (but we can try to verify it now with more data of other modules)
     mapfile -t lOS_DETECTED_ARR < <(grep "verified.*operating\ system\ detected" "${S03_LOG}" 2>/dev/null | cut -d: -f1,2 | awk '{print $2 " - #" $5}' | sed -r "s/\x1B\[([0-9]{1,3}(;[0-9]{1,2})?)?[mGK]//g" || true)
     if [[ "${#lOS_DETECTED_ARR[@]}" -gt 0 ]]; then
@@ -1109,11 +1110,11 @@ os_detector() {
   fi
 
   #### The following check is just in place if something went wrong
-  if [[ ${VERIFIED} -eq 0 ]]; then
+  if [[ "${VERIFIED}" -eq 0 ]]; then
     # usually the results of the kernel module checker are already used in f17 (first os check)
     # but just in case something went wrong we use it now
     os_kernel_module_detect
-    if [[ ${VERIFIED} -eq 1 ]]; then
+    if [[ "${VERIFIED}" -eq 1 ]]; then
       print_os "${SYSTEM}"
     fi
   fi
@@ -1142,7 +1143,7 @@ print_os() {
   local lSYSTEM="${1:-}"
   lSYSTEM="${lSYSTEM//[![:print:]]/}"
 
-  if [[ ${VERIFIED} -eq 1 ]]; then
+  if [[ "${VERIFIED}" -eq 1 ]]; then
     print_output "[+] Operating system detected (""${ORANGE}""verified${GREEN}): ${ORANGE}${lSYSTEM}${NC}"
     if [[ "${VERIFIED_S03}" -eq 1 ]]; then
       write_link "s03"

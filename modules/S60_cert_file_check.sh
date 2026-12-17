@@ -13,6 +13,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner, Pascal Eckmann
+# Contributor(s): Manoj7ar
 
 # Description:  Scrapes firmware for certification files and their end date.
 
@@ -54,6 +55,11 @@ S60_cert_file_check() {
         if command -v openssl >/dev/null; then
           lCERT_NAME=$(basename "${lCERT_ENTRY}")
           lCERT_LOG="${LOG_PATH_MODULE}/cert_details_${lCERT_NAME}.txt"
+          # the certificate details are parsed from this log - certificate files with the same
+          # name in other directories need their own log
+          if [[ -f "${lCERT_LOG}" ]]; then
+            lCERT_LOG="${LOG_PATH_MODULE}/cert_details_${lCERT_NAME}_${lCERT_FILES_CNT}.txt"
+          fi
           write_log "[*] Cert file: ${lCERT_ENTRY}\n" "${lCERT_LOG}"
           timeout --preserve-status --signal SIGINT 10 openssl storeutl -noout -text -certs "${lCERT_ENTRY}" 2>/dev/null >>"${lCERT_LOG}" || true
           lNESTED_CERT_CNT=$(tail -n 1 <"${lCERT_LOG}" | grep -o '[0-9]\+' || true)
@@ -64,8 +70,13 @@ S60_cert_file_check() {
           lTOTAL_CERT_CNT=$((lTOTAL_CERT_CNT + lNESTED_CERT_CNT))
           for ((i = 1; i <= lNESTED_CERT_CNT; i++)); do
             index=$((i - 1))
-            lCERT_DATE=$(date --date="$(grep 'Not After :' "${lCERT_LOG}" | awk -v cnt="${i}" 'NR==cnt {sub(/.*: /, ""); print}')" --iso-8601 || true)
+            local lRAW_DATE=""
+            lRAW_DATE="$(grep 'Not After :' "${lCERT_LOG}" | awk -v cnt="${i}" 'NR==cnt {sub(/.*: /, ""); print}' || true)"
+            [[ -z "${lRAW_DATE}" ]] && continue
+            lCERT_DATE=$(date --date="${lRAW_DATE}" --iso-8601 || true)
+            [[ -z "${lCERT_DATE}" ]] && continue
             lCERT_DATE_=$(date --date="$(grep 'Not After :' "${lCERT_LOG}" | awk -v cnt="${i}" 'NR==cnt {sub(/.*: /, ""); print}')" +%s || true)
+            [[ "${lCERT_DATE_}" =~ ^-?[0-9]+$ ]] || continue
             lSIGNATURE=$(sed -n '/Signature Value:/!b;n;p' "${lCERT_LOG}" | sed -n "${i}p" | xargs)
             lSPECIFIC_CERT=$(head -n -1 <"${lCERT_LOG}" | awk -v idx="${index}" '
             BEGIN { found = 0 }

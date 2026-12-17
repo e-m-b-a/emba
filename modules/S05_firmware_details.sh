@@ -14,8 +14,76 @@
 #
 # Author(s): Michael Messner, Pascal Eckmann
 
-# Description:  Counts the number of files and executables in firmware and prints firmware tree in the log files.
-#               It also searches through possible release files config/release_files.cfg for strings.
+# The documentation can be generated with pod2text modules/S05_firmware_details.sh
+: <<'END_OF_DOCS'
+=pod
+
+=encoding UTF-8
+
+=head1 S05_firmware_details
+
+=head2 S05_firmware_details Short description
+
+Summarizes the file and directory counts, release information, and extracted firmware tree in
+the module logs.
+
+=head2 S05_firmware_details Detailed description
+
+The module uses the line count of C<$P99_CSV_LOG> as its file count and counts directories in
+C<$LOG_DIR/firmware> without crossing filesystem boundaries. It needs the P99 CSV log; when that
+file is missing, it reports an error and returns.
+
+C<release_info> reads configured paths from C<config/release_files.cfg>. It prints non-empty
+contents when a path is a text file. For configured paths that are not regular files, it prints
+a C<Directory:> entry, including for paths that do not exist.
+
+C<filesystem_tree> writes the extracted firmware tree to
+C<$LOG_PATH_MODULE/filesystem_tree.log>. When the tree contains at most 100,000 lines, the module
+appends it to the main log. Larger trees remain in the separate file, and the main log reports
+that file as available.
+
+The module also writes the file and directory counts to its CSV log.
+
+=head2 S05_firmware_details 3rd party tools
+
+tree - writes the extracted firmware directory tree
+file - checks whether configured release paths contain text
+
+=head2 S05_firmware_details Testfirmware
+
+No dedicated test firmware is specified. The module requires the P99 file-analysis CSV produced
+during the firmware scan.
+
+=head2 S05_firmware_details Output
+
+The count message has this format:
+
+  [*] FILE_COUNT files and DIRECTORY_COUNT directories detected.
+
+The module also writes C<filesystem_tree.log> in its module log directory. It appends trees of at
+most 100,000 lines to the main log and keeps larger trees in that separate file.
+
+=head2 S05_firmware_details License
+
+EMBA module S05_firmware_details is licensed under GPLv3
+SPDX-License-Identifier: GPL-3.0-only
+Link to license document: https://github.com/e-m-b-a/emba/blob/master/LICENSE
+
+=head2 S05_firmware_details Todo
+
+None documented.
+
+=head2 S05_firmware_details Known issues
+
+None documented.
+
+=head2 S05_firmware_details Author(s)
+
+Michael Messner, Pascal Eckmann
+
+=cut
+
+END_OF_DOCS
 
 S05_firmware_details() {
   module_log_init "${FUNCNAME[0]}"
@@ -54,7 +122,7 @@ filesystem_tree() {
 
   # excluded paths will be also printed
   local lTREE_OPTS_ARR=(-p -s -a)
-  if [[ ${FORMAT_LOG} -eq 1 ]]; then
+  if [[ "${FORMAT_LOG}" -eq 1 ]]; then
     lTREE_OPTS_ARR+=(-C)
   else
     lTREE_OPTS_ARR+=(-n)

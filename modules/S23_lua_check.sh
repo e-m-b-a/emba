@@ -32,7 +32,8 @@ S23_lua_check() {
   local lLUA_CGI_FILES_ARR_3=()
 
   # find scripts with cgilua as contend:
-  mapfile -t LUA_CGI_FILES_ARR < <(find "${FIRMWARE_PATH}" -type f -print0 | xargs -r -0 -P 16 -I % sh -c 'grep -H cgilua\. "%" 2>/dev/null || true | cut -d : -f1' | sort -u || true)
+  # shellcheck disable=SC2016
+  mapfile -t LUA_CGI_FILES_ARR < <(find "${FIRMWARE_PATH}" -type f -print0 | xargs -r -0 -P 16 -n 1 sh -c 'grep -l -- cgilua\. "$1" 2>/dev/null || true' _ | sort -u || true)
   # extract lua scripts that are known as lua scripts in out P99_CSV_LOG
   mapfile -t lLUA_CGI_FILES_ARR_2 < <(grep "Lua script" "${P99_CSV_LOG}" | cut -d ';' -f2 || true)
   # find files with lua in the name and some lua content
@@ -182,7 +183,7 @@ s23_luacheck() {
     if [[ -f "${BASE_LINUX_FILES}" ]]; then
       lCOMMON_FILES_FOUND="(${RED}common linux file: no${GREEN})"
       lCFF="no"
-      if grep -q "^${lSCRIPT_NAME}\$" "${BASE_LINUX_FILES}" 2>/dev/null; then
+      if grep -F -x -q -- "${lSCRIPT_NAME}" "${BASE_LINUX_FILES}" 2>/dev/null; then
         lCOMMON_FILES_FOUND="(${CYAN}common linux file: yes${GREEN})"
         lCFF="yes"
       fi

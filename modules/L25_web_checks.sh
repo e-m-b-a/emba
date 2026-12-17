@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description:  Performs web server tests of the emulated live system which is build and started in L10
 #               Currently this is an experimental module and needs to be activated separately via the -Q switch.
@@ -28,6 +29,11 @@ L25_web_checks() {
     export CURL_CREDS_ARR=()
 
     if [[ -v IP_ADDRESS_ ]]; then
+      if ! check_for_valid_ip_address "${IP_ADDRESS_}"; then
+        print_output "[-] Invalid IP address ${ORANGE}${IP_ADDRESS_}${NC} - Not performing web checks"
+        module_end_log "${FUNCNAME[0]}" "${WEB_RESULTS}"
+        return
+      fi
       if ! system_online_check "${IP_ADDRESS_}"; then
         if ! restart_emulation "${IP_ADDRESS_}" "${IMAGE_NAME}" 0 "${STATE_CHECK_MECHANISM}"; then
           print_output "[-] System not responding - Not performing web checks"
@@ -66,6 +72,10 @@ main_web_check() {
       lPORT="${lPORT_SERVICE%%/*}"
       lPORT="${lPORT//[[:blank:]]/}" # field 1
       lSERVICE=$(echo "${lPORT_SERVICE}" | awk '{print $2}' | tr -d "[:blank:]")
+      if ! check_for_valid_port "${lPORT}"; then
+        print_output "[-] Invalid port ${ORANGE}${lPORT}${NC} detected - skipping"
+        continue
+      fi
       print_output "[*] Analyzing service ${ORANGE}${lSERVICE} - ${lPORT} - ${lIP_ADDRESS_}${NC}" "no_log"
       if [[ "${lSERVICE}" == "unknown" ]] || [[ "${lSERVICE}" == "tcpwrapped" ]]; then
         continue
@@ -74,8 +84,12 @@ main_web_check() {
       # handle first https and afterwards http
       if [[ "${lSERVICE}" == *"ssl|http"* ]] || [[ "${lSERVICE}" == *"ssl/http"* ]]; then
         export LEGACY_SSL_DETECTED=0
+
         # enable old ciphers and test access:
-        sed -i -E 's/MinProtocol[=\ ]+.*/MinProtocol = None/g' /etc/ssl/openssl.cnf
+        cp /etc/ssl/openssl.cnf "${TMP_DIR}/openssl.cnf"
+        sed -i -E 's/MinProtocol[=\ ]+.*/MinProtocol = None/g' "${TMP_DIR}/openssl.cnf"
+        export OPENSSL_CONF="${TMP_DIR}/openssl.cnf"
+
         local lCURL_OPTS_ARR=("-sS" "--noproxy" '*' '-k')
         timeout --preserve-status --signal SIGINT 4 "${CURL_CMD_ARR[@]}" "${lCURL_OPTS_ARR[@]}" "https://${lIP_ADDRESS_}:${lPORT}" |& tee "${LOG_PATH_MODULE}/ssl_check_${lIP_ADDRESS_}-${lPORT}.log" || true
         if grep -q "unsupported protocol" "${LOG_PATH_MODULE}/ssl_check_${lIP_ADDRESS_}-${lPORT}.log"; then
@@ -122,7 +136,7 @@ main_web_check() {
         if [[ "${lWEB_DONE}" -eq 0 ]]; then
           if system_online_check "${lIP_ADDRESS_}" "${lPORT}"; then
             sub_module_title "Nikto web server analysis for ${ORANGE}${lIP_ADDRESS_}:${lPORT}${NC}"
-            timeout --preserve-status --signal SIGINT 600 "${EXT_DIR}"/nikto/program/nikto.pl -timeout 3 -nointeractive -maxtime 8m -ssl -port "${lPORT}" -host "${lIP_ADDRESS_}" | tee -a "${LOG_PATH_MODULE}"/nikto-scan-"${lIP_ADDRESS_}".txt || true
+            timeout --preserve-status --signal SIGINT 600 "${EXT_DIR}"/nikto/program/nikto.pl -ask no -timeout 3 -nointeractive -maxtime 8m -ssl -port "${lPORT}" -host "${lIP_ADDRESS_}" | tee -a "${LOG_PATH_MODULE}"/nikto-scan-"${lIP_ADDRESS_}".txt || true
             cat "${LOG_PATH_MODULE}"/nikto-scan-"${lIP_ADDRESS_}".txt >>"${LOG_FILE}"
             lWEB_DONE=1
             print_output "[*] Finished Nikto web server analysis for ${ORANGE}${lIP_ADDRESS_}:${lPORT}${NC}"
@@ -217,29 +231,30 @@ check_for_basic_auth_init() {
     disable_strict_mode "${STRICT_MODE}" 1
     print_output "[*] Web server with basic auth protected ... performing login attempt"
     # basic auth from nmap found
-    "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET http://"${lIP_}"/ 2> >(tee -a "${LOG_FILE}")
+    "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET "http://${lIP_}:${lPORT_}/" 2> >(tee -a "${LOG_FILE}")
     local lCURL_RET="$?"
 
     # if authentication required, we try user "admin" without password and "admin":"password"
     if [[ "${lCURL_RET}" == 22 ]]; then
       local lCREDS="admin:"
-      "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET -u "${lCREDS}" http://"${lIP_}"/ 2> >(tee -a "${LOG_FILE}")
+      "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET -u "${lCREDS}" "http://${lIP_}:${lPORT_}/" 2> >(tee -a "${LOG_FILE}")
       local lCURL_RET="$?"
     fi
     if [[ "${lCURL_RET}" == 22 ]]; then
       local lCREDS="user:"
-      "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET -u "${lCREDS}" http://"${lIP_}"/ 2> >(tee -a "${LOG_FILE}")
+      "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET -u "${lCREDS}" "http://${lIP_}:${lPORT_}/" 2> >(tee -a "${LOG_FILE}")
       local lCURL_RET="$?"
     fi
     if [[ "${lCURL_RET}" == 22 ]]; then
       local lCREDS="admin:password"
-      "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET -u "${lCREDS}" http://"${lIP_}"/ 2> >(tee -a "${LOG_FILE}")
+      "${CURL_CMD_ARR[@]}" -v -L --noproxy '*' --max-redirs 0 -f -m 5 -s -X GET -u "${lCREDS}" "http://${lIP_}:${lPORT_}/" 2> >(tee -a "${LOG_FILE}")
       local lCURL_RET="$?"
     fi
     enable_strict_mode "${STRICT_MODE}" 1
     if [[ "${lCURL_RET}" != 22 ]] && [[ "${lCREDS}" != "NA" ]]; then
       print_output "[+] Basic auth credentials for web server found: ${ORANGE}${lCREDS}${NC}"
       CURL_CREDS_ARR=("--user" "${lCREDS}")
+      WEB_RESULTS=1
     fi
   else
     print_output "[*] No basic auth found in Nmap logs"
@@ -283,23 +298,222 @@ check_curl_ret() {
   local lIP_="${1:-}"
   local lPORT="${2:-}"
   local lCURL_RET="${3:-}"
+  local lCRAWL_LOG="${4:-${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT}.log}"
 
   local lCURL_RET_CODE=""
   local lCURL_RET_SIZE=""
 
-  lCURL_RET_CODE="${lCURL_RET%%:*}"               # field 1
-  lCURL_RET_SIZE=$(cut -d: -f2 <<<"${lCURL_RET}") # field 2
+  lCURL_RET_CODE="${lCURL_RET%%:*}" # field 1
+  lCURL_RET_SIZE="${lCURL_RET#*:}"  # field 2
   # print_output "[*] lCURL_RET: $lCURL_RET / ${HTTP_RAND_REF_SIZE} / Port: ${lPORT}" "no_log"
 
   if [[ "${lCURL_RET_CODE}" -eq 200 ]]; then
     if [[ "${HTTP_RAND_REF_SIZE}" == "NA" ]] || [[ "${lCURL_RET_SIZE}" != "${HTTP_RAND_REF_SIZE}" ]]; then
-      write_log "${lCURL_RET_CODE} OK:${lCURL_RET_SIZE}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT}.log"
+      write_log "${lCURL_RET_CODE} OK:${lCURL_RET_SIZE}" "${lCRAWL_LOG}"
     fi
   elif [[ "${lCURL_RET_CODE}" == "401" ]] && [[ "${lCURL_RET_SIZE}" != "${HTTP_RAND_REF_SIZE}" ]]; then
-    write_log "${lCURL_RET_CODE} Unauth:${lCURL_RET_SIZE}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT}.log"
+    write_log "${lCURL_RET_CODE} Unauth:${lCURL_RET_SIZE}" "${lCRAWL_LOG}"
   else
-    write_log "${lCURL_RET_CODE}:${lCURL_RET_SIZE}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT}.log"
+    write_log "${lCURL_RET_CODE}:${lCURL_RET_SIZE}" "${lCRAWL_LOG}"
   fi
+}
+
+collect_web_crawl_candidates() {
+  local lROOT_PATH="${1:-}"
+  local -n lrWEB_URLS="${2:-}"
+  local -n lrCRAWLED_URLS="${3:-}"
+  local lWEB_PATH=""
+  local lWEB_FILE=""
+  local lWEB_DIR=""
+  local lWEB_DIR_REMAINDER=""
+  local lWEB_DIR_SUFFIX=""
+  local lWEB_DIR_COMPONENT=""
+  local lWEB_CANDIDATE=""
+  local lDIR_LEVEL=0
+  local lWEB_CANDIDATES=()
+
+  while IFS= read -r -d '' lWEB_PATH; do
+    lWEB_FILE="${lWEB_PATH##*/}"
+    # Keep the existing filename filter while using NUL-delimited input.
+    ! [[ "${lWEB_FILE}" =~ ^[a-zA-Z0-9./_~\'-]+$ ]] && continue
+
+    lWEB_CANDIDATES=("${lWEB_FILE}")
+    lWEB_DIR="${lWEB_PATH%/*}"
+    if [[ "${lWEB_DIR}" != "${lWEB_PATH}" ]]; then
+      lWEB_DIR_REMAINDER="${lWEB_DIR}"
+      lWEB_DIR_SUFFIX=""
+      for ((lDIR_LEVEL = 1; lDIR_LEVEL <= 3; lDIR_LEVEL++)); do
+        lWEB_DIR_COMPONENT="${lWEB_DIR_REMAINDER##*/}"
+        lWEB_DIR_SUFFIX="${lWEB_DIR_COMPONENT}${lWEB_DIR_SUFFIX:+/${lWEB_DIR_SUFFIX}}"
+        lWEB_CANDIDATES+=("${lWEB_DIR_SUFFIX}/${lWEB_FILE}")
+        if [[ "${lWEB_DIR_REMAINDER}" != */* ]]; then
+          break
+        fi
+        lWEB_DIR_REMAINDER="${lWEB_DIR_REMAINDER%/*}"
+      done
+    fi
+
+    for lWEB_CANDIDATE in "${lWEB_CANDIDATES[@]}"; do
+      if [[ -z "${lrCRAWLED_URLS["${lWEB_CANDIDATE}"]+x}" ]]; then
+        lrCRAWLED_URLS["${lWEB_CANDIDATE}"]=1
+        lrWEB_URLS+=("${lWEB_CANDIDATE}")
+      fi
+    done
+  done < <(find "${lROOT_PATH}" \( -type f -o -type l \) -printf '%P\0' 2>/dev/null || true)
+}
+
+web_crawl_worker() {
+  local lIP_="${1:-}"
+  local lPORT_="${2:-}"
+  local lREQUEST_URL="${3:-}"
+  local lWORKER_LOG="${4:-}"
+  local lFAILED_LOG="${5:-}"
+  shift 5
+  local lWEB_PATH=""
+  local lCURL_RET=""
+  local lOUTPUT=""
+
+  for lWEB_PATH in "$@"; do
+    print_dot
+    lOUTPUT="[*] Testing ${ORANGE}${lREQUEST_URL}/${lWEB_PATH}${NC}"
+    write_log "${lOUTPUT}" "${lWORKER_LOG}"
+    lCURL_RET="$("${CURL_CMD_ARR[@]}" "${lCURL_OPTS_ARR[@]}" --max-time 2 "${lREQUEST_URL}/${lWEB_PATH}" -o /dev/null -w '%{http_code}:%{size_download}' || true)"
+    if ! [[ "${lCURL_RET}" =~ ^[0-9]{3}:[0-9]+$ ]]; then
+      lCURL_RET="000:0"
+    fi
+    check_curl_ret "${lIP_}" "${lPORT_}" "${lCURL_RET}" "${lWORKER_LOG}"
+    if [[ "${lCURL_RET}" == 000:* ]]; then
+      printf '%s\0' "${lWEB_PATH}" >>"${lFAILED_LOG}"
+    fi
+  done
+}
+
+run_web_crawl_batch() {
+  local lIP_="${1:-}"
+  local lPORT_="${2:-}"
+  local lREQUEST_URL="${3:-}"
+  local lCRAWL_LOG="${4:-}"
+  local -n lrBATCH_URLS="${5:-}"
+  local -n lrFAILED_URLS="${6:-}"
+  local lWORKER_COUNT="${7:-1}"
+  local lWORKER_DIR="${8:-}"
+  local lBATCH_ID="${9:-0}"
+  local lURL_COUNT="${#lrBATCH_URLS[@]}"
+  local lURLS_PER_WORKER=0
+  local lWORKER_ID=0
+  local lURL_OFFSET=0
+  local lURL_LENGTH=0
+  local lPID=""
+  local lWORKER_LOG=""
+  local lFAILED_LOG=""
+  local lFAILED_WEB_PATH=""
+  local lSTATUS=0
+  local lWORKER_PIDS=()
+  local lWORKER_LOGS=()
+  local lFAILED_LOGS=()
+
+  if [[ "${lURL_COUNT}" -eq 0 ]]; then
+    return
+  fi
+  if [[ "${lWORKER_COUNT}" -gt "${lURL_COUNT}" ]]; then
+    lWORKER_COUNT="${lURL_COUNT}"
+  fi
+  lURLS_PER_WORKER=$(((lURL_COUNT + lWORKER_COUNT - 1) / lWORKER_COUNT))
+
+  for ((lWORKER_ID = 0; lWORKER_ID < lWORKER_COUNT; lWORKER_ID++)); do
+    lURL_OFFSET=$((lWORKER_ID * lURLS_PER_WORKER))
+    if [[ "${lURL_OFFSET}" -ge "${lURL_COUNT}" ]]; then
+      break
+    fi
+    lURL_LENGTH="${lURLS_PER_WORKER}"
+    if [[ $((lURL_OFFSET + lURL_LENGTH)) -gt "${lURL_COUNT}" ]]; then
+      lURL_LENGTH=$((lURL_COUNT - lURL_OFFSET))
+    fi
+    printf -v lWORKER_LOG '%s/batch_%06d_worker_%02d.log' "${lWORKER_DIR}" "${lBATCH_ID}" "${lWORKER_ID}"
+    printf -v lFAILED_LOG '%s/batch_%06d_worker_%02d.failed' "${lWORKER_DIR}" "${lBATCH_ID}" "${lWORKER_ID}"
+    : >"${lWORKER_LOG}"
+    : >"${lFAILED_LOG}"
+    web_crawl_worker "${lIP_}" "${lPORT_}" "${lREQUEST_URL}" "${lWORKER_LOG}" "${lFAILED_LOG}" "${lrBATCH_URLS[@]:lURL_OFFSET:lURL_LENGTH}" &
+    lWORKER_PIDS+=("$!")
+    lWORKER_LOGS+=("${lWORKER_LOG}")
+    lFAILED_LOGS+=("${lFAILED_LOG}")
+  done
+
+  for lPID in "${lWORKER_PIDS[@]}"; do
+    wait "${lPID}" || lSTATUS=1
+  done
+  for lWORKER_LOG in "${lWORKER_LOGS[@]}"; do
+    cat "${lWORKER_LOG}" >>"${lCRAWL_LOG}"
+  done
+  for lFAILED_LOG in "${lFAILED_LOGS[@]}"; do
+    while IFS= read -r -d '' lFAILED_WEB_PATH; do
+      lrFAILED_URLS+=("${lFAILED_WEB_PATH}")
+    done <"${lFAILED_LOG}"
+  done
+  return "${lSTATUS}"
+}
+
+crawl_web_urls() {
+  local lIP_="${1:-}"
+  local lPORT_="${2:-}"
+  local lREQUEST_URL="${3:-}"
+  local lCRAWL_LOG="${4:-}"
+  local -n lrCRAWL_URLS="${5:-}"
+  local lWORKER_COUNT="${L25_CRAWL_WORKERS:-1}"
+  local lBATCH_SIZE=128
+  local lURL_OFFSET=0
+  local lBATCH_ID=0
+  local lONLINE_CHECK_FAILED=0
+  local lWORKER_DIR=""
+  local lBATCH_URLS=()
+  local lFAILED_URLS=()
+
+  if ! [[ "${lWORKER_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
+    lWORKER_COUNT=1
+  elif [[ "${lWORKER_COUNT}" -gt 4 ]]; then
+    lWORKER_COUNT=4
+  fi
+  lWORKER_DIR="$(mktemp -d "${TMP_DIR}/l25_crawl_workers.XXXXXX")" || return 1
+
+  while [[ "${lURL_OFFSET}" -lt "${#lrCRAWL_URLS[@]}" ]]; do
+    lBATCH_URLS=("${lrCRAWL_URLS[@]:lURL_OFFSET:lBATCH_SIZE}")
+    [[ "${#lBATCH_URLS[@]}" -eq 0 ]] && break
+    lFAILED_URLS=()
+    run_web_crawl_batch "${lIP_}" "${lPORT_}" "${lREQUEST_URL}" "${lCRAWL_LOG}" lBATCH_URLS lFAILED_URLS "${lWORKER_COUNT}" "${lWORKER_DIR}" "${lBATCH_ID}" || true
+
+    if ! system_online_check "${lIP_}" "${lPORT_}" 0; then
+      lONLINE_CHECK_FAILED=$((lONLINE_CHECK_FAILED + 1))
+      if [[ "${lONLINE_CHECK_FAILED}" -gt 10 ]]; then
+        rm -f -- "${TMP_DIR}/emulation_restarting.log"
+        rm -r -- "${lWORKER_DIR}"
+        return 1
+      fi
+      if ! restart_emulation "${lIP_}" "${IMAGE_NAME}" 0 "${STATE_CHECK_MECHANISM}" 1; then
+        rm -r -- "${lWORKER_DIR}"
+        return 1
+      fi
+      if [[ "${#lFAILED_URLS[@]}" -gt 0 ]]; then
+        lBATCH_ID=$((lBATCH_ID + 1))
+        lBATCH_URLS=("${lFAILED_URLS[@]}")
+        lFAILED_URLS=()
+        run_web_crawl_batch "${lIP_}" "${lPORT_}" "${lREQUEST_URL}" "${lCRAWL_LOG}" lBATCH_URLS lFAILED_URLS "${lWORKER_COUNT}" "${lWORKER_DIR}" "${lBATCH_ID}" || true
+        if ! system_online_check "${lIP_}" "${lPORT_}" 0; then
+          restart_emulation "${lIP_}" "${IMAGE_NAME}" 0 "${STATE_CHECK_MECHANISM}" 1 || true
+          print_output "[-] Target went offline during retry; crawl incomplete"
+          rm -r -- "${lWORKER_DIR}"
+          return 1
+        fi
+        if [[ "${#lFAILED_URLS[@]}" -gt 0 ]]; then
+          print_output "[-] Requests still failed after recovery; crawl incomplete"
+          rm -r -- "${lWORKER_DIR}"
+          return 1
+        fi
+      fi
+    fi
+    lURL_OFFSET=$((lURL_OFFSET + lBATCH_SIZE))
+    lBATCH_ID=$((lBATCH_ID + 1))
+  done
+  rm -r -- "${lWORKER_DIR}"
 }
 
 web_access_crawler() {
@@ -308,19 +522,14 @@ web_access_crawler() {
   local lSSL_="${3:-}"
 
   local lPROTO=""
-  local lWEB_FILE=""
-  local lWEB_DIR_L1=""
-  local lWEB_DIR_L2=""
-  local lWEB_DIR_L3=""
   local lCURL_OPTS_ARR=("-sS" "--noproxy" '*')
   [[ "${#CURL_CREDS_ARR[@]}" -gt 0 ]] && local lCURL_OPTS_ARR+=("${CURL_CREDS_ARR[@]}")
-  local lCRAWLED_ARR=()
+  local -A lCRAWLED_URLS=()
   local lCRAWLED_VULNS_ARR=()
   local lCURL_RET="000:0"
   local lCRAWL_RESP_200=0
   local lCRAWL_RESP_401=0
   local lC_VULN=""
-  local lFILE_ARR_EXT=()
   local lFILENAME_STARTED_PROCESSES_ARR=()
   local lFILEPATH_QEMU_START_ARR=()
   local lFILENAME_ARR_QEMU_START=()
@@ -335,6 +544,8 @@ web_access_crawler() {
   local lVULN_NAME=""
   local lWEB_NAME=""
   local lWEB_PATH=""
+  local lWEB_URLS=()
+  local -n lrROOT_PATHS=ROOT_PATH
 
   if [[ "${lSSL_}" -eq 1 ]]; then
     lPROTO="https"
@@ -345,10 +556,6 @@ web_access_crawler() {
   else
     lPROTO="http"
   fi
-  # we count our failed system restarts on this service
-  # if we fail more than 10 times we skip further tests
-  local lONLINE_CHECK_FAILED=0
-
   sub_module_title "Starting web server crawling for ${ORANGE}${lIP_}:${lPORT_}${NC}"
   print_ln
 
@@ -396,98 +603,29 @@ web_access_crawler() {
     return
   fi
 
-  local lHOME_=""
-  lHOME_=$(pwd)
   local lOUTPUT=""
 
   local lREQUEST_URL="${lPROTO}://${lIP_}:${lPORT_}"
-  for lR_PATH in "${ROOT_PATH[@]}"; do
-    # we need files and links (for cgi files)
-    cd "${lR_PATH}" || exit 1
-    mapfile -t lFILE_ARR_EXT < <(find "." -type f -o -type l || true)
-
-    for lWEB_PATH in "${lFILE_ARR_EXT[@]}"; do
-      print_dot
-
-      lWEB_FILE="$(basename "${lWEB_PATH}")"
-
-      # some basic filtering to not handle defect file names
-      ! [[ "${lWEB_FILE}" =~ ^[a-zA-Z0-9./_~'-']+$ ]] && continue
-
-      if [[ -n "${lWEB_FILE}" ]] && ! [[ "${lCRAWLED_ARR[*]}" == *" ${lWEB_FILE} "* ]]; then
-        lOUTPUT="[*] Testing ${ORANGE}${lREQUEST_URL}/${lWEB_FILE}${NC}"
-        print_output "${lOUTPUT}" "no_log"
-        write_log "${lOUTPUT}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log"
-        lCURL_RET="$(timeout --preserve-status --signal SIGINT 2 "${CURL_CMD_ARR[@]}" "${lCURL_OPTS_ARR[@]}" "${lREQUEST_URL}/${lWEB_FILE}" -o /dev/null -w '%{http_code}:%{size_download}')"
-        check_curl_ret "${lIP_}" "${lPORT_}" "${lCURL_RET}"
-        lCRAWLED_ARR+=("${lWEB_FILE}")
-      fi
-
-      lWEB_DIR_L1="$(dirname "${lWEB_PATH}" | rev | cut -d'/' -f1 | rev)"
-      lWEB_DIR_L1="${lWEB_DIR_L1#\.}"
-      lWEB_DIR_L1="${lWEB_DIR_L1#\/}"
-      if [[ -n "${lWEB_DIR_L1}" ]] && ! [[ "${lCRAWLED_ARR[*]}" == *" ${lWEB_DIR_L1}/${lWEB_FILE} "* ]]; then
-        # we need to log to the console and to the log file, but not to the main module log
-        lOUTPUT="[*] Testing ${ORANGE}${lREQUEST_URL}/${lWEB_DIR_L1}/${lWEB_FILE}${NC}"
-        print_output "${lOUTPUT}" "no_log"
-        write_log "${lOUTPUT}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log"
-        lCURL_RET="$(timeout --preserve-status --signal SIGINT 2 "${CURL_CMD_ARR[@]}" "${lCURL_OPTS_ARR[@]}" "${lREQUEST_URL}/${lWEB_DIR_L1}/${lWEB_FILE}" -o /dev/null -w '%{http_code}:%{size_download}')"
-        check_curl_ret "${lIP_}" "${lPORT_}" "${lCURL_RET}"
-        lCRAWLED_ARR+=("${lWEB_DIR_L1}/${lWEB_FILE}")
-      fi
-
-      lWEB_DIR_L2="$(dirname "${lWEB_PATH}" | rev | cut -d'/' -f1-2 | rev)"
-      lWEB_DIR_L2="${lWEB_DIR_L2#\.}"
-      lWEB_DIR_L2="${lWEB_DIR_L2#\/}"
-      if [[ -n "${lWEB_DIR_L2}" ]] && [[ "${lWEB_DIR_L2}" != "${lWEB_DIR_L1}" ]] &&
-        ! [[ "${lCRAWLED_ARR[*]}" == *" ${lWEB_DIR_L2}/${lWEB_FILE} "* ]]; then
-        lOUTPUT="[*] Testing ${ORANGE}${lREQUEST_URL}/${lWEB_DIR_L2}/${lWEB_FILE}${NC}"
-        print_output "${lOUTPUT}" "no_log"
-        write_log "${lOUTPUT}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log"
-        lCURL_RET="$(timeout --preserve-status --signal SIGINT 2 "${CURL_CMD_ARR[@]}" "${lCURL_OPTS_ARR[@]}" "${lREQUEST_URL}/${lWEB_DIR_L2}/${lWEB_FILE}" -o /dev/null -w '%{http_code}:%{size_download}')"
-        check_curl_ret "${lIP_}" "${lPORT_}" "${lCURL_RET}"
-        lCRAWLED_ARR+=("${lWEB_DIR_L2}/${lWEB_FILE}")
-      fi
-
-      lWEB_DIR_L3="$(dirname "${lWEB_PATH}" | rev | cut -d'/' -f1-3 | rev)"
-      lWEB_DIR_L3="${lWEB_DIR_L3#\.}"
-      lWEB_DIR_L3="${lWEB_DIR_L3#\/}"
-      if [[ -n "${lWEB_DIR_L3}" ]] && [[ "${lWEB_DIR_L3}" != "${lWEB_DIR_L2}" ]] &&
-        [[ "${lWEB_DIR_L3}" != "${lWEB_DIR_L1}" ]] && ! [[ "${lCRAWLED_ARR[*]}" == *" ${lWEB_DIR_L3}/${lWEB_FILE} "* ]]; then
-        lOUTPUT="[*] Testing ${ORANGE}${lREQUEST_URL}/${lWEB_DIR_L3}/${lWEB_FILE}${NC}"
-        print_output "${lOUTPUT}" "no_log"
-        write_log "${lOUTPUT}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log"
-        lCURL_RET="$(timeout --preserve-status --signal SIGINT 2 "${CURL_CMD_ARR[@]}" "${lCURL_OPTS_ARR[@]}" "${lREQUEST_URL}/${lWEB_DIR_L3}/${lWEB_FILE}" -o /dev/null -w '%{http_code}:%{size_download}')"
-        check_curl_ret "${lIP_}" "${lPORT_}" "${lCURL_RET}"
-
-        lCRAWLED_ARR+=("${lWEB_DIR_L3}/${lWEB_FILE}")
-      fi
-
-      if ! system_online_check "${lIP_}" "${lPORT_}"; then
-        lONLINE_CHECK_FAILED=$((lONLINE_CHECK_FAILED + 1))
-        if [[ "${lONLINE_CHECK_FAILED}" -gt 10 ]]; then
-          # we reset the current restarting counter to further process the other services
-          rm "${TMP_DIR}/emulation_restarting.log" || true
-          cd "${lHOME_}" || exit 1
-          break 2
-        fi
-
-        if ! restart_emulation "${lIP_}" "${IMAGE_NAME}" 0 "${STATE_CHECK_MECHANISM}" 1; then
-          print_output "[-] System not responding - Not performing web crawling"
-          enable_strict_mode "${STRICT_MODE}" 0
-          return
-        fi
-      fi
-    done
-    cd "${lHOME_}" || exit 1
+  for lR_PATH in "${lrROOT_PATHS[@]}"; do
+    collect_web_crawl_candidates "${lR_PATH}" lWEB_URLS lCRAWLED_URLS
   done
-  cd "${lHOME_}" || exit 1
+  if [[ "${#lWEB_URLS[@]}" -ne "${#lCRAWLED_URLS[@]}" ]]; then
+    print_output "[-] Web crawl candidate index is inconsistent"
+    enable_strict_mode "${STRICT_MODE}" 0
+    return
+  fi
+  print_output "[*] Crawling ${ORANGE}${#lWEB_URLS[@]}${NC} unique web paths (serial by default; L25_CRAWL_WORKERS enables up to four workers)" "no_log"
+  if ! crawl_web_urls "${lIP_}" "${lPORT_}" "${lREQUEST_URL}" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log" lWEB_URLS; then
+    print_output "[-] System not responding - Not performing further web crawling"
+    enable_strict_mode "${STRICT_MODE}" 0
+    return
+  fi
   enable_strict_mode "${STRICT_MODE}" 0
 
   # extract started processes from all our qemu logs:
   #
   # find all qemu logs:
-  mapfile -t lFILENAME_ARR_QEMU_START < <(find "${LOG_DIR}/l10_system_emulation" -type f -name "qemu.serial.log" | sort -u || true)
+  mapfile -t lFILENAME_ARR_QEMU_START < <(find "${LOG_DIR}/l10_system_emulation" -type f -name "qemu.*serial.*log" | sort -u || true)
   for lFILENAME_QEMU_START in "${lFILENAME_ARR_QEMU_START[@]}"; do
     # find open service names from qemu logs:
     print_output "[*] Testing Qemu log file: ${lFILENAME_QEMU_START}" "no_log"
@@ -527,15 +665,17 @@ web_access_crawler() {
 
     if [[ "${lCRAWL_RESP_200}" -gt 0 ]]; then
       print_output "[+] Found ${ORANGE}${lCRAWL_RESP_200}${GREEN} unique valid responses - please check the log for further details" "" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log"
+      WEB_RESULTS=1
     fi
     if [[ "${lCRAWL_RESP_401}" -gt 0 ]]; then
       print_output "[+] Found ${ORANGE}${lCRAWL_RESP_401}${GREEN} unique unauthorized responses - please check the log for further details" "" "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}.log"
+      WEB_RESULTS=1
     fi
 
     if [[ -f "${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}-200ok.log" ]] && [[ -f "${LOG_DIR}"/s22_php_check/semgrep_php_results_xml.log ]]; then
       while read -r lWEB_PATH; do
         lWEB_NAME="$(basename "${lWEB_PATH}")"
-        mapfile -t lCRAWLED_VULNS_ARR < <(grep "${lWEB_NAME}.*semgrep-rules.php.lang.security" "${S22_CSV_LOG}" || true)
+        mapfile -t lCRAWLED_VULNS_ARR < <(get_crawled_semgrep_vulns "${lWEB_NAME}")
         for lC_VULN in "${lCRAWLED_VULNS_ARR[@]}"; do
           lVULN_NAME=$(cut -d ';' -f2 <<<"${lC_VULN}") # field 2
           lVULN_FILE="${lC_VULN/;*/}"
@@ -545,6 +685,7 @@ web_access_crawler() {
             write_csv_log "vuln file crawled" "source of vuln" "language" "vuln name" "filesystem path with vuln"
           fi
           print_output "[+] Found possible vulnerability ${ORANGE}${lVULN_NAME}${GREEN} in semgrep analysis for ${ORANGE}${lWEB_NAME}${NC}."
+          WEB_RESULTS=1
           write_link "s22"
           write_csv_log "${lWEB_NAME}" "semgrep" "php" "${lVULN_NAME}" "${lVULN_FILE}"
         done
@@ -563,6 +704,7 @@ web_access_crawler() {
             write_csv_log "vuln file crawled" "source of vuln" "language" "vuln name" "filesystem path with vuln"
           fi
           print_output "[+] Found possible vulnerability in lua analysis for ${ORANGE}${lWEB_NAME}${NC}." "${S23_LOG}"
+          WEB_RESULTS=1
           write_csv_log "${lWEB_NAME}" "lua check" "lua" "${lVULN_NAME}" "${lWEB_PATH}"
         done
       done <"${LOG_PATH_MODULE}/crawling_${lIP_}-${lPORT_}-200ok.log"
@@ -575,6 +717,18 @@ web_access_crawler() {
     print_output "[*] Finished web server crawling for ${ORANGE}${lIP_}:${lPORT_}${NC}."
   fi
   print_bar ""
+}
+
+# prints the S22 semgrep security findings for the php file with the crawled file name
+# the file name has to be the complete last path component of the S22 entry, a regex search for
+# a.php would also take data.php or a.php.bak
+get_crawled_semgrep_vulns() {
+  local lWEB_NAME="${1:-}"
+
+  if [[ -z "${lWEB_NAME}" ]] || ! [[ -f "${S22_CSV_LOG}" ]]; then
+    return 0
+  fi
+  grep -F -- "/${lWEB_NAME};" "${S22_CSV_LOG}" | grep -F "semgrep-rules.php.lang.security" || true
 }
 
 make_web_screenshot() {

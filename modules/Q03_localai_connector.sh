@@ -12,6 +12,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Author(s): Benedikt Kuehne, Michael Messner
+# Contributor(s): Manoj7ar
 
 # Description: LocalAI questioning module for container #2
 # Note:        Important requirement for Q-modules is the self termination when a certain phase ends
@@ -21,6 +22,14 @@
 # set DEBUG to 1 to enable further debug messages
 : "${DEBUG:=0}"
 export DEBUG
+
+local_ai_api_url() {
+  local lAPI_PATH="${1#/}"
+  local lAPI_ENDPOINT="/${LOCAL_AI_API_ENDPOINT#/}"
+  lAPI_ENDPOINT="${lAPI_ENDPOINT%/}"
+
+  printf '%s://%s:%s%s/%s' "${LOCAL_AI_SCHEME}" "${LOCAL_AI_IP}" "${LOCAL_AI_PORT}" "${lAPI_ENDPOINT}" "${lAPI_PATH}"
+}
 
 Q03_localai_connector() {
   module_log_init "${FUNCNAME[0]}"
@@ -121,10 +130,10 @@ ask_localai() {
 
   print_output "[*] Checking scripts with LocalAI that have a priority of ${ORANGE}${MINIMUM_GPT_PRIO}${NC} or higher" "no_log"
   if ! [[ -d "${lAI_FILE_DIR}" ]]; then
-    mkdir "${lAI_FILE_DIR}"
+    mkdir -- "${lAI_FILE_DIR}"
   fi
   if ! [[ -d "${AI_PROMPT_DIR}" ]]; then
-    mkdir "${AI_PROMPT_DIR}"
+    mkdir -- "${AI_PROMPT_DIR}"
   fi
 
   # generating Array for AI requests - sorting according the prio in field 3
@@ -289,7 +298,7 @@ ask_localai() {
           '{model: $model, messages: [{role: "user", content: $prompt}], temperature: 0.2}')
 
         lstart_time=$(date +%s)
-        lHTTP_CODE=$(curl --connect-timeout 10 --max-time 600 -s http://"${LOCAL_AI_IP}":8080/v1/chat/completions \
+        lHTTP_CODE=$(curl --connect-timeout 10 --max-time 600 -s "$(local_ai_api_url "chat/completions")" \
           -H "Content-Type: application/json" \
           -d "${lJSON_PAYLOAD}" -o "${lAI_LOG_FILE}.json" --write-out "%{http_code}" || true)
 
@@ -416,7 +425,7 @@ identify_ai_model() {
   local lMODEL_LOCALAI=""
   local lCNT=1
   while [[ -z "${lMODEL_LOCALAI}" ]]; do
-    lMODEL_LOCALAI=$(curl --connect-timeout 10 --max-time 30 http://"${LOCAL_AI_IP}":8080/v1/models 2>/dev/null | jq -r .data[].id || true)
+    lMODEL_LOCALAI=$(curl --connect-timeout 10 --max-time 30 "$(local_ai_api_url "models")" 2>/dev/null | jq -r .data[].id || true)
     [[ -n "${lMODEL_LOCALAI}" ]] && break
     sleep 5
     lCNT=$((lCNT + 1))
@@ -525,10 +534,11 @@ generate_prompt_binary() {
     lKERNELV=$(tail -n +2 "${S24_CSV_LOG}" | cut -d ';' -f2 | sort -u | head -1)
   fi
   if [[ -f "${S12_CSV_LOG}" ]]; then
-    lRELRO=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f1 | sort -u | head -1)
-    lCANARIES=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f2 | sort -u | head -1)
-    lNX=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f3 | sort -u | head -1)
-    lSYMBOLS=$(grep "/${lBINARY_NAME}$" "${S12_CSV_LOG}" | cut -d ';' -f7 | sort -u | head -1)
+    # S12 logs via write_csv_log -> the binary path is followed by the ; separator
+    lRELRO=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f1 | sort -u | head -1)
+    lCANARIES=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f2 | sort -u | head -1)
+    lNX=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f3 | sort -u | head -1)
+    lSYMBOLS=$(grep "/${lBINARY_NAME};$" "${S12_CSV_LOG}" | cut -d ';' -f7 | sort -u | head -1)
   fi
 
   # Read the file content and remove the ASK_AI marker

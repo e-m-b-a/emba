@@ -19,7 +19,7 @@
 set_defaults() {
   # if this is a release version set RELEASE to 1, add a banner to config/banner and name the banner with the version details
   export RELEASE=1
-  export EMBA_VERSION="2.0.3"
+  export EMBA_VERSION="2.0.5"
 
   export CLEANED=0 # used for the final cleaner function for not running it multiple times
   export STRICT_MODE=0
@@ -61,21 +61,25 @@ set_defaults() {
   export FILE_ARR=()
   export MAX_MODS=0
   export MAX_MOD_THREADS=0
-  export RESTART=0     # if we find an unfinished EMBA scan we try to only process not finished modules
-  export FINAL_FW_RM=0 # remove the firmware working copy after testing (do not waste too much disk space)
-  export ONLY_DEP=0    # test only dependency
-  export RESCAN_SBOM=0 # rescan existing log directory with F17 module only
+  export L25_CRAWL_WORKERS=1 # opt in to parallel web crawling via scan profile
+  export RESTART=0           # if we find an unfinished EMBA scan we try to only process not finished modules
+  export FINAL_FW_RM=0       # remove the firmware working copy after testing (do not waste too much disk space)
+  export ONLY_DEP=0          # test only dependency
+  export RESCAN_SBOM=0       # rescan existing log directory with F17 module only
   export PHP_CHECK=1
   export PRE_CHECK=0 # test and extract binary files with binwalk
   # afterwards do a default EMBA scan
   export SKIP_PRE_CHECKERS=0 # we can set this to 1 to skip all further pre-checkers (WARNING: use this with caution!!!)
   export PYTHON_CHECK=1
+  export FULL_EMULATION=0 # full system emulation - set it via command line parameter -Q
   # enable L10_DEBUG_MODE in scan profile or default config for further debugging capabilities:
   # * create_emulation_archive for all attempts
-  # * do not stop after 2 detected network services
+  # * do not stop early based on MIN_TCP_SERV threshold:
   export L10_DEBUG_MODE=0
-  export FULL_EMULATION=0 # full system emulation - set it via command line parameter -Q
-  export QEMULATION=0     # user-mode emulation - set it via command line parameter -E
+  # In default setting we try to detect 2 network services. If this does not fit the need, it is possible
+  # to adjust this setting via the scanning-profile. Check the scan-profiles/default-scan-emulation.emba as example
+  export MIN_TCP_SERV=2
+  export QEMULATION=0 # user-mode emulation - set it via command line parameter -E
   # some processes are running long and logging a lot
   # to protect the host we are going to kill them on a QEMU_KILL_SIZE limit
   export QEMU_KILL_SIZE="10M"
@@ -94,6 +98,9 @@ set_defaults() {
   # Todo: remove option 1 and 2 and GPT_QUESTION usage
   # Todo: rename all GPT to AI areas
   export AI_OPTION=0 # 0 -> off, 1-> unpaid plan, 2 -> no rate-limit, 3 -> LocalAI Server
+  export LOCAL_AI_SCHEME="http"
+  export LOCAL_AI_PORT="8080"
+  export LOCAL_AI_API_ENDPOINT="/v1"
   export GPT_QUESTION=""
   export MINIMUM_GPT_PRIO=1 # everything above this value gets checked
 
@@ -114,6 +121,7 @@ set_defaults() {
   export EXT_DIR="${INVOCATION_PATH}/external"
   export HELP_DIR="${INVOCATION_PATH}/helpers"
   export MOD_DIR="${INVOCATION_PATH}/modules"
+  export TESTS_DIR="${INVOCATION_PATH}/tests"
   export MOD_DIR_LOCAL="${INVOCATION_PATH}/EMBA-Non-free/modules_local"
   export PID_LOGGING=0
   # this will be in TMP_DIR/pid_notes.log
@@ -154,6 +162,10 @@ set_defaults() {
   # usually no memory limit is needed, but some modules/tools are wild and we need to protect our system
   export TOTAL_MEMORY=0
   TOTAL_MEMORY="$(grep MemTotal /proc/meminfo | awk '{print $2}' || true)"
+
+  # BINARY_CORPUS_GENERATION enables the building of small binary artifacts of all detected
+  # components for later analysis or for testcase generation emba_logs/s09_firmware_base_version_check/binary_corpus_tmp/
+  export BINARY_CORPUS_GENERATION=1
   export Q_MOD_PID=""
   export UEFI_VERIFIED=0
   export MAIN_CONTAINER=""
@@ -169,6 +181,12 @@ set_defaults() {
   # usually we test firmware that is already out in the field
   # if this changes this option can be adjusted in the scanning profile
   export SBOM_LIFECYCLE_PHASE="operations"
+
+  # F17 - enabled by default, can be disabled via scanning profile (set to 0):
+  # search the CVEs of all versions merged into one SBOM component, not only of the version kept
+  export F17_CHECK_ADDITIONAL_VERSIONS=1
+  # search the Internal Name of a Windows executable when its Product Name finds no CVE
+  export F17_INTERNAL_NAME_FALLBACK=1
 
   # binary dependency map - disabled by default, can be adjusted via scanning profile
   export EMBA_MAP_GENERATOR=0
@@ -278,8 +296,8 @@ set_log_paths() {
   export SVG_FILE="${S130_LOG_DIR}/EMBA-dependency-map.svg"
   export Q02_LOG="${LOG_DIR}/q02_openai_question.txt"
   export Q03_LOG="${LOG_DIR}/q03_localai_connector.txt"
-  export L10_LOG="${LOG_DIR}/l10_system_emulator.txt"
-  export L10_SYS_EMU_RESULTS="${LOG_DIR}/emulator_online_results.log"
+  export L10_LOG="${LOG_DIR}/l10_system_emulation.txt"
+  export L10_CSV_LOG="${CSV_DIR}/l10_system_emulation.csv"
   export L15_LOG="${LOG_DIR}/l15_emulated_checks_init.txt"
   export L15_CSV_LOG="${CSV_DIR}/l15_emulated_checks_nmap.csv"
   export L20_LOG="${LOG_DIR}/l20_snmp_checks.txt"
