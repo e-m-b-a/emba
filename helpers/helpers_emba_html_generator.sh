@@ -77,6 +77,18 @@ add_color_tags() {
     -e "s@;[0-9]{2}@@g ; s@${P_START}${P_END}@${BR}@g" "${lCOLOR_FILE}" || true
 }
 
+escape_html_attribute() {
+  local lINPUT="${1:-}"
+  lINPUT="${lINPUT//&/\&amp;}"
+  lINPUT="${lINPUT//</\&lt;}"
+  lINPUT="${lINPUT//>/\&gt;}"
+  lINPUT="${lINPUT//\"/\&quot;}"
+  lINPUT="${lINPUT//\'/\&#039;}"
+  lINPUT="${lINPUT//\//\&#x2F;}"
+  lINPUT="${lINPUT//@/\&commat;}"
+  printf '%s' "${lINPUT}"
+}
+
 add_link_tags() {
   local lLINK_FILE="${1:-}"
   local lBACK_LINK="${2:-}"
@@ -231,7 +243,7 @@ add_link_tags() {
         while [[ ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${P_START}${SPAN_END}${P_END}") || ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${BR}") ]]; do
           lLINE_NUMBER_INFO_PREV=$((lLINE_NUMBER_INFO_PREV - 1))
         done
-        lHTML_LINK="$(sed -e "s@LINK@${lREF_LINK}@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
+        lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lREF_LINK}")@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
         lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@.*@'"${lHTML_LINK}"'@')
       else
         lLINE_NUMBER_INFO_PREV="$(grep -a -n -E "\[REF\] ""${lREF_LINK}" "${lLINK_FILE}" | cut -d":" -f1 || true)"
@@ -252,7 +264,7 @@ add_link_tags() {
         lWEB_LINK_URL="${lWEB_LINK#*:}"       # field 2-
         lWEB_LINK_URL="${lWEB_LINK_URL%\\}"
         if [[ -n "${lWEB_LINK}" ]]; then
-          lHTML_LINK="$(sed -e "s@LINK@${lWEB_LINK_URL}@g" <<<"${LINK}")""${lWEB_LINK_URL}""${LINK_END}" || true
+          lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lWEB_LINK_URL}")@g" <<<"${LINK}")""$(escape_html_attribute "${lWEB_LINK_URL}")""${LINK_END}" || true
           lLINK_COMMAND_ARR+=("${lWEB_LINK_LINE_NUM}"'s@'"${lWEB_LINK_URL}"'@'"${lHTML_LINK}"'@')
         fi
       done
@@ -278,7 +290,8 @@ add_link_tags() {
       readarray -t lANC_ARR < <(grep -a -n -E '\[ANC\].*' "${lLINK_FILE}" | cut -d':' -f1)
       for lANC_NUMBER in "${lANC_ARR[@]}"; do
         lANC="$(sed "${lANC_NUMBER}""q;d" "${lLINK_FILE}" | cut -c12- | cut -d'<' -f1 || true)"
-        lANC_LINE="$(sed -e "s@ANCHOR@anchor_${lANC}@g" <<<"${ANCHOR}" || true)""${LINK_END}"
+        lANC_HTML="$(escape_html_attribute "${lANC}")"
+        lANC_LINE="$(sed -e "s@ANCHOR@anchor_$(escape_sed_replacement "${lANC_HTML}")@g" <<<"${ANCHOR}" || true)""${LINK_END}"
         lLINK_COMMAND_ARR+=("${lANC_NUMBER}"'s@$@'"${lANC_LINE}"'@')
       done
     fi
@@ -301,7 +314,7 @@ add_link_tags() {
             # generate exploit file
             generate_info_file "${lEXPLOIT_FILE}" "${lBACK_LINK}" &
             lWAIT_PIDS_WR+=("$!")
-            lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK%%.*}/${lEXPLOIT_ID}.html@g" <<<"${LOCAL_LINK}")""${lEXPLOIT_ID}""${LINK_END}"
+            lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK%%.*}/${lEXPLOIT_ID}.html@g" <<<"${LOCAL_LINK}")""$(escape_html_attribute "${lEXPLOIT_ID}")""${LINK_END}"
           else
             lHTML_LINK="$(sed -e "s@LINK@${lEXPLOIT_ID}@g" <<<"${EXPLOIT_LINK}")""${lEXPLOIT_ID}""${LINK_END}"
           fi
@@ -332,7 +345,7 @@ add_link_tags() {
             lRES_PATH="${ABS_HTML_PATH%/}/${lBACK_LINK%%.*}/res" # field 1
             if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
             cp "${lMSF_KEY_FILE}" "${lRES_PATH}""/""$(basename "${lMSF_KEY_FILE}")" || true
-            lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK%%.*}/res/$(basename "${lMSF_KEY_FILE}")@g" <<<"${LOCAL_LINK}")""${lMSF_KEY_ELEM}""${LINK_END}"
+            lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK%%.*}/res/$(basename "${lMSF_KEY_FILE}")@g" <<<"${LOCAL_LINK}")""$(escape_html_attribute "${lMSF_KEY_ELEM}")""${LINK_END}"
             lLINK_COMMAND_ARR+=("${lMSF_KEY_LINE}"'s@'"${lMSF_KEY_ELEM}"'@'"${lHTML_LINK}"'@')
           fi
         done
@@ -352,7 +365,7 @@ add_link_tags() {
         lSNYK_ID_STRING="${lSNYK_KEY#*:}" # field 2-
         readarray -t lSNYK_KEY_STRING_ARR < <(echo "${lSNYK_ID_STRING}" | tr " " "\n" | grep "SNYK-" | uniq || true)
         for lSNYK_KEY_ELEM in "${lSNYK_KEY_STRING_ARR[@]}"; do
-          lHTML_LINK="$(echo "${SNYK_LINK}" | sed -e "s@LINKNAME@${lSNYK_KEY_ELEM}@g" | sed -e "s@LINK@${lSNYK_KEY_ELEM}@g")""${lSNYK_KEY_ELEM}""${LINK_END}"
+          lHTML_LINK="$(echo "${SNYK_LINK}" | sed -e "s@LINKNAME@${lSNYK_KEY_ELEM}@g" | sed -e "s@LINK@${lSNYK_KEY_ELEM}@g")""$(escape_html_attribute "${lSNYK_KEY_ELEM}")""${LINK_END}"
           lLINK_COMMAND_ARR+=("${lSNYK_ID_LINE}"'s@'"${lSNYK_KEY_ELEM}"'@'"${lHTML_LINK}"'@')
         done
       done
@@ -372,7 +385,7 @@ add_link_tags() {
         readarray -t lPSS_KEY_STRING_ARR < <(echo "${lPSS_ID_STRING}" | tr " " "\n" | grep -E "[0-9]+/.*\.html" | uniq || true)
         for lPSS_KEY_NAME in "${lPSS_KEY_STRING_ARR[@]}"; do
           # lPSS_KEY_NAME="$(echo "${PSS_KEY_ELEM}" | tr "/" "_")"
-          lHTML_LINK="$(echo "${PSS_LINK}" | sed -e "s@LINKNAME@${lPSS_KEY_NAME}@g" | sed -e "s@LINK@${lPSS_KEY_NAME}@g")""${lPSS_KEY_NAME}""${LINK_END}"
+          lHTML_LINK="$(echo "${PSS_LINK}" | sed -e "s@LINKNAME@${lPSS_KEY_NAME}@g" | sed -e "s@LINK@${lPSS_KEY_NAME}@g")""$(escape_html_attribute "${lPSS_KEY_NAME}")""${LINK_END}"
           lLINK_COMMAND_ARR+=("${lPSS_ID_LINE}"'s@'"${lPSS_KEY_NAME}"'@'"${lHTML_LINK}"'@')
         done
       done
@@ -391,7 +404,7 @@ add_link_tags() {
           lCVE_ID_LINE="${lCVE_ID%%:*}"  # field 1
           lCVE_ID_STRING="${lCVE_ID#*:}" # field 2-
           if [[ -n "${lCVE_ID_STRING}" ]]; then
-            lHTML_LINK="$(sed -e "s@LINK@${lCVE_ID_STRING}@g" <<<"${CVE_LINK}")""${lCVE_ID_STRING}""${LINK_END}"
+            lHTML_LINK="$(sed -e "s@LINK@${lCVE_ID_STRING}@g" <<<"${CVE_LINK}")""$(escape_html_attribute "${lCVE_ID_STRING}")""${LINK_END}"
             if [[ "${lLINK_FILE}" == *"f20_vul_aggregator"* ]]; then
               lLINK_COMMAND_ARR+=("${lCVE_ID_LINE}"'s@'"[[:blank:]]${lCVE_ID_STRING}"'@'"\t${lHTML_LINK}""@")
             else
@@ -415,7 +428,7 @@ add_link_tags() {
         lCWE_ID_STRING="${lCWE_ID#*:}" # field 2-
         lCWE_ID_NUMBER="${lCWE_ID_STRING:3}"
         if [[ -n "${lCWE_ID_STRING}" ]]; then
-          lHTML_LINK="$(sed -e "s@LINK@${lCWE_ID_NUMBER}@g" <<<"${CWE_LINK}")""${lCWE_ID_STRING}""${LINK_END}"
+          lHTML_LINK="$(sed -e "s@LINK@${lCWE_ID_NUMBER}@g" <<<"${CWE_LINK}")""$(escape_html_attribute "${lCWE_ID_STRING}")""${LINK_END}"
           lLINK_COMMAND_ARR+=("${lCWE_ID_LINE}"'s@'"${lCWE_ID_STRING}"'@'"${lHTML_LINK}"'@')
         fi
       done
@@ -450,7 +463,7 @@ add_link_tags() {
           fi
         done
         if [[ -n "${lLIC_URL}" ]]; then
-          lHTML_LINK="$(sed -e "s@LINK@${lLIC_URL}@g" <<<"${LICENSE_LINK}")""${lLICENSE_STRING:1}""${LINK_END}"
+          lHTML_LINK="$(sed -e "s@LINK@${lLIC_URL}@g" <<<"${LICENSE_LINK}")""$(escape_html_attribute "${lLICENSE_STRING:1}")""${LINK_END}"
           lLINK_COMMAND_ARR+=("${lLICENSE_LINE_NUM}"'s@'"${lLICENSE_STRING:1}"'@'"${lHTML_LINK}"'@')
         fi
       done
@@ -604,18 +617,19 @@ generate_info_file() {
       printf "%s%sOnline: %s%s\n" "${HR_MONO}" "${P_START}" "${lONLINE}" "${P_END}" >>"${lTMP_INFO_FILE}"
     done
 
-    local lEXPLOIT_FILES_ARR=()
-    local lE_PATH=""
-    local lE_HTML_LINK=""
-    readarray -t lEXPLOIT_FILES_ARR < <(grep -a "File: " "${lINFO_FILE}" | cut -d ":" -f 2 | sed 's@^\ @@' | sort -u || true)
-    for lE_PATH in "${lEXPLOIT_FILES_ARR[@]}"; do
-      if [[ -f "${lE_PATH}" ]]; then
-        if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
-        cp "${lE_PATH}" "${lRES_PATH}""/""$(basename "${lE_PATH}")" || true
-        lE_HTML_LINK="$(sed -e "s@LINK@./res/$(basename "${lE_PATH}")@g" <<<"${LOCAL_LINK}")""$(basename "${lE_PATH}")""${LINK_END}"
-        printf "%s%sFile: %s%s\n" "${HR_MONO}" "${P_START}" "${lE_HTML_LINK}" "${P_END}" >>"${lTMP_INFO_FILE}"
-      fi
-    done
+    # see https://github.com/e-m-b-a/emba/issues/2258
+    # local lEXPLOIT_FILES_ARR=()
+    # local lE_PATH=""
+    # local lE_HTML_LINK=""
+    # readarray -t lEXPLOIT_FILES_ARR < <(grep -a "File: " "${lINFO_FILE}" | cut -d ":" -f 2 | sed 's@^\ @@' | sort -u || true)
+    # for lE_PATH in "${lEXPLOIT_FILES_ARR[@]}"; do
+    #   if [[ -f "${lE_PATH}" ]]; then
+    #     if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
+    #     cp "${lE_PATH}" "${lRES_PATH}""/""$(basename "${lE_PATH}")" || true
+    #     lE_HTML_LINK="$(sed -e "s@LINK@./res/$(basename "${lE_PATH}")@g" <<<"${LOCAL_LINK}")""$(basename "${lE_PATH}")""${LINK_END}"
+    #     printf "%s%sFile: %s%s\n" "${HR_MONO}" "${P_START}" "${lE_HTML_LINK}" "${P_END}" >>"${lTMP_INFO_FILE}"
+    #   fi
+    # done
 
     # add content of temporary html into template
     sed -i "/content start/ r ${lTMP_INFO_FILE}" "${lINFO_PATH}""/""${lINFO_HTML_FILE}"
@@ -655,7 +669,7 @@ generate_report_file() {
 
     print_debug "Copy original txt ${lREPORT_FILE} to html ${lTMP_FILE}" "no_log"
     cp "${lREPORT_FILE}" "${lTMP_FILE}" || true
-    sed -i -e 's@&@\&amp;@g ; s/@/\&commat;/g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_FILE}"
+    sed -i -e 's@&@\&amp;@g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_FILE}"
     # remove Statistics entries
     sed -i '\@\[\*\]\ Statistics@d' "${lTMP_FILE}"
 
@@ -666,13 +680,13 @@ generate_report_file() {
       if [[ -n "${lMODUL_NAME}" ]]; then
         # add anchor to file
         lA_MODUL_NAME="$(echo "${lMODUL_NAME}" | sed -e "s@\ @_@g" | tr "[:upper:]" "[:lower:]")"
-        lLINE="$(sed -e "s@ANCHOR@${lA_MODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""${lMODUL_NAME}""${LINK_END}"
+        lLINE="$(sed -e "s@ANCHOR@${lA_MODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lMODUL_NAME}")""${LINK_END}"
         sed -i -E "s@$(escape_sed_pattern "${lMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
         # add link to index navigation
-        add_link_to_index "${lHTML_FILE}" "${lMODUL_NAME}"
+        add_link_to_index "${lHTML_FILE}" "$(escape_html_attribute "${lMODUL_NAME}")"
         # add module anchor to navigation
         NAV_LINK="$(sed -e "s@LINK@#${lA_MODUL_NAME}@g" <<<"${MODUL_LINK}")"
-        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""$(escape_sed_replacement "${lMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+        sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${NAV_LINK}""$(escape_sed_replacement "$(escape_html_attribute "${lMODUL_NAME}")")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
       fi
     fi
 
@@ -684,12 +698,12 @@ generate_report_file() {
       for lSUBMODUL_NAME in "${lSUBMODUL_NAMES_ARR[@]}"; do
         if [[ -n "${lSUBMODUL_NAME}" ]]; then
           lSUBMODUL_NAME="$(strip_color_tags "${lSUBMODUL_NAME}" | cut -d" " -f 2-)"
-          lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e "s@[^a-zA-Z0-9]@@g" | tr "[:upper:]" "[:lower:]")"
-          lLINE="$(sed -e "s@ANCHOR@${lA_SUBMODUL_NAME}@g" <<<"${TITLE_ANCHOR}")""${lSUBMODUL_NAME}""${LINK_END}"
+          lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e 's/@/__AT_SIGN__/' | sed -e "s@[^a-zA-Z0-9_]@@g" | sed -e 's/__AT_SIGN__/\&commat;/g' | tr "[:upper:]" "[:lower:]")"
+          lLINE="$(sed -e "s@ANCHOR@$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lSUBMODUL_NAME}")""${LINK_END}"
           sed -i -E "s@$(escape_sed_pattern "${lSUBMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
           # Add anchor to file
-          lSUB_NAV_LINK="$(sed -e "s@LINK@#${lA_SUBMODUL_NAME}@g" <<<"${SUBMODUL_LINK}")"
-          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"${lSUB_NAV_LINK}""$(escape_sed_replacement "${lSUBMODUL_NAME}")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+          lSUB_NAV_LINK="$(sed -e "s@LINK@#$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${SUBMODUL_LINK}")"
+          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"$(escape_sed_replacement "${lSUB_NAV_LINK}")""$(escape_sed_replacement "$(escape_html_attribute "${lSUBMODUL_NAME}")")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
         fi
       done
     fi
@@ -736,7 +750,7 @@ add_link_to_index() {
 
     lLINE_NUMBER_NAV_INSERT=$(grep -a -m 1 -n "${lSEARCH_VAL}" "${ABS_HTML_PATH%/}/${INDEX_FILE}" | cut -d ":" -f 1)
     lREP_NAV_LINK="$(echo "${MODUL_INDEX_LINK}" | sed -e "s@LINK@.\/${HTML_FILE}@g" | sed -e "s@CLASS@${lCLASS}@g" | sed -e "s@DATA@${lDATA}@g")"
-    sed -i "${lLINE_NUMBER_NAV_INSERT}""i""${lREP_NAV_LINK}""${lMODUL_NAME}""${LINK_END}" "${ABS_HTML_PATH%/}/${INDEX_FILE}"
+    sed -i "${lLINE_NUMBER_NAV_INSERT}""i""${lREP_NAV_LINK}""$(escape_html_attribute "${lMODUL_NAME}")""${LINK_END}" "${ABS_HTML_PATH%/}/${INDEX_FILE}"
   }
 
   HTML_FILE="${1:-}"
@@ -853,13 +867,15 @@ add_arrows() {
     if [[ "${lM_NUM}" -gt 0 ]]; then
       lFIRST_LINK="${ALL_MODULE_ARR[$((lM_NUM - 1))]}"
       lLINE_NUMBER_A_BUTTON=$(grep -a -m 1 -n "buttonForward" "${ALL_MODULE_ARR[${lM_NUM}]}" | cut -d ":" -f 1 || true)
-      lHTML_LINK="$(sed -e "s@LINK@./""$(basename "${lFIRST_LINK}")""@g" <<<"${ARROW_LINK}")"
+      # lHTML_LINK="$(sed -e "s@LINK@./""$(basename "${lFIRST_LINK}")""@g" <<<"${ARROW_LINK}")"
+      lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "./$(basename "${lFIRST_LINK}")")@g" <<<"${ARROW_LINK}")"
       sed -i -e "${lLINE_NUMBER_A_BUTTON}"'s@^@'"${lHTML_LINK}"'@' -e "${lLINE_NUMBER_A_BUTTON}"'s@$@'"${LINK_END}"'@' -e "${lLINE_NUMBER_A_BUTTON}""s@nonClickable @@" -e "${lLINE_NUMBER_A_BUTTON}""s@stroke=\"#444\"@stroke=\"#fff\"@" "${ALL_MODULE_ARR[${lM_NUM}]}" || true
     fi
     if [[ "$((lM_NUM + 1))" -lt "${#ALL_MODULE_ARR[@]}" ]]; then
       lSECOND_LINK="${ALL_MODULE_ARR[$((lM_NUM + 1))]}"
       lLINE_NUMBER_A_BUTTON=$(grep -a -m 1 -n "buttonBack" "${ALL_MODULE_ARR[${lM_NUM}]}" | cut -d ":" -f 1 || true)
-      lHTML_LINK="$(sed -e "s@LINK@./""$(basename "${lSECOND_LINK}")""@g" <<<"${ARROW_LINK}")"
+      # lHTML_LINK="$(sed -e "s@LINK@./""$(basename "${lSECOND_LINK}")""@g" <<<"${ARROW_LINK}")"
+      lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "./$(basename "${lSECOND_LINK}")")@g" <<<"${ARROW_LINK}")"
       sed -i -e "${lLINE_NUMBER_A_BUTTON}"'s@^@'"${lHTML_LINK}"'@' -e "${lLINE_NUMBER_A_BUTTON}"'s@$@'"${LINK_END}"'@' -e "${lLINE_NUMBER_A_BUTTON}""s@nonClickable @@" -e "${lLINE_NUMBER_A_BUTTON}""s@stroke=\"#444\"@stroke=\"#fff\"@" "${ALL_MODULE_ARR[${lM_NUM}]}" || true
     fi
   done
