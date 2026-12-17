@@ -214,7 +214,12 @@ ami_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    local lLOG_ARRAY_OUT=("EMBA module name=P35_UEFI_extractor" "Extractor module=UEFI AMI extractor" "Original file=${lFIRMWARE_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${FILES_UEFI}" "further details=NA")
+    local lLOG_ARRAY_OUT=("EMBA module name=P35_UEFI_extractor")
+    lLOG_ARRAY_OUT+=("Extractor module=UEFI AMI extractor")
+    lLOG_ARRAY_OUT+=("Original file=${lFIRMWARE_PATH_}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+    lLOG_ARRAY_OUT+=("file counter=${#lFILES_UEFI_ARR[@]}")
+    lLOG_ARRAY_OUT+=("further details=NA")
     write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
     if [[ "${#lFILES_UEFI_ARR[@]}" -gt 5 ]]; then
@@ -315,6 +320,12 @@ uefi_extractor() {
 
   print_ln
 
-  local lLOG_ARRAY_OUT=("EMBA module name=P35_UEFI_extractor" "Extractor module=UEFITool extractor" "Original file=${lFIRMWARE_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${#lFILES_UEFI_ARR[@]}" "directory counter=${#lDIRS_UEFI_ARR[@]}" "UEFI architecture=${lEFI_ARCH}")
+  local lLOG_ARRAY_OUT=("EMBA module name=P35_UEFI_extractor")
+  lLOG_ARRAY_OUT+=("Extractor module=UEFITool extractor")
+  lLOG_ARRAY_OUT+=("Original file=${lFIRMWARE_PATH_}")
+  lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+  lLOG_ARRAY_OUT+=("file counter=${#lFILES_UEFI_ARR[@]}")
+  lLOG_ARRAY_OUT+=("directory counter=${#lDIRS_UEFI_ARR[@]}")
+  lLOG_ARRAY_OUT+=("UEFI architecture=${lEFI_ARCH}")
   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }

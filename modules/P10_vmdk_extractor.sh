@@ -114,7 +114,12 @@ vmdk_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    local lLOG_ARRAY_OUT=("EMBA module name=P10_vmdk_extractor" "Extractor module=VMDK extractor" "Original file=${lVMDK_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${#lVMDK_FILES_ARR[@]}" "further details=NA")
+    local lLOG_ARRAY_OUT=("EMBA module name=P10_vmdk_extractor")
+    lLOG_ARRAY_OUT+=("Extractor module=VMDK extractor")
+    lLOG_ARRAY_OUT+=("Original file=${lVMDK_PATH_}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+    lLOG_ARRAY_OUT+=("file counter=${#lVMDK_FILES_ARR[@]}")
+    lLOG_ARRAY_OUT+=("further details=NA")
     write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     # currently unblob has issues with VMDKs. We need to disable it for this extraction process
     safe_echo 0 >"${TMP_DIR}"/unblob_disable.cfg

@@ -124,7 +124,12 @@ buffalo_enc_extractor() {
       done
       wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-      local lLOG_ARRAY_OUT=("EMBA module name=P21_buffalo_decryptor" "Extractor module=Buffalo decryptor" "Original file=${lBUFFALO_ENC_PATH_}" "extracted file/dir=${lEXTRACTION_FILE_}" "file counter=${#lFILES_BUFFALO_ARR[@]}" "further details=NA")
+      local lLOG_ARRAY_OUT=("EMBA module name=P21_buffalo_decryptor")
+      lLOG_ARRAY_OUT+=("Extractor module=Buffalo decryptor")
+      lLOG_ARRAY_OUT+=("Original file=${lBUFFALO_ENC_PATH_}")
+      lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_FILE_}")
+      lLOG_ARRAY_OUT+=("file counter=${#lFILES_BUFFALO_ARR[@]}")
+      lLOG_ARRAY_OUT+=("further details=NA")
       write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
       lBUFFALO_DECRYTED=1
       if [[ -z "${FW_VENDOR:-}" ]]; then

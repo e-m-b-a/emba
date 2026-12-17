@@ -115,7 +115,12 @@ qcow_extractor() {
   find "${lEXTRACTION_DIR}" -xdev -maxdepth 1 -ls | tee -a "${LOG_FILE}"
   print_ln
 
-  local lLOG_ARRAY_OUT=("EMBA module name=P23_qemu_qcow_mounter" "Extractor module=Qemu QCOW filesystem extractor" "Original file=${lQCOW_PATH}" "extracted file/dir=${lEXTRACTION_DIR}" "file counter=${#lFILES_QCOW_ARR[@]}" "further details=NA")
+  local lLOG_ARRAY_OUT=("EMBA module name=P23_qemu_qcow_mounter")
+  lLOG_ARRAY_OUT+=("Extractor module=Qemu QCOW filesystem extractor")
+  lLOG_ARRAY_OUT+=("Original file=${lQCOW_PATH}")
+  lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR}")
+  lLOG_ARRAY_OUT+=("file counter=${#lFILES_QCOW_ARR[@]}")
+  lLOG_ARRAY_OUT+=("further details=NA")
   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }
 
@@ -212,7 +217,12 @@ qcow_extractor_nbd_mnt() {
       done
       wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-      local lLOG_ARRAY_OUT=("EMBA module name=P23_qemu_qcow_mounter" "Extractor module=Qemu QCOW filesystem extractor" "Original file=${lQCOW_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_FINAL}" "file counter=${#lFILES_QCOW_ARR[@]}" "further details=NA")
+      local lLOG_ARRAY_OUT=("EMBA module name=P23_qemu_qcow_mounter")
+      lLOG_ARRAY_OUT+=("Extractor module=Qemu QCOW filesystem extractor")
+      lLOG_ARRAY_OUT+=("Original file=${lQCOW_PATH_}")
+      lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_FINAL}")
+      lLOG_ARRAY_OUT+=("file counter=${#lFILES_QCOW_ARR[@]}")
+      lLOG_ARRAY_OUT+=("further details=NA")
       write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 
       print_output "[*] Unmounting ${ORANGE}${lTMP_QCOW_MOUNT}${NC} directory"

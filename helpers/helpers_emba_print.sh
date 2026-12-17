@@ -374,7 +374,7 @@ write_csv_log_to_path() {
 
 write_module_log_entry() {
   local lLOG_FORMAT="${1:-both}"
-  shift || true
+  shift 1
   local lLOG_ITEMS_ARR=("$@")
   local lCSV_LOG="${LOG_FILE_NAME/\.txt/\.csv}"
   lCSV_LOG="${CSV_DIR}""/""${lCSV_LOG}"

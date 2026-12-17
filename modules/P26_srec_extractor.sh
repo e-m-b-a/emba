@@ -85,7 +85,12 @@ srec_firmware_extractor() {
     print_output "[*] Firmware file details: ${ORANGE}$(file -b "${lEXTRACTION_FILE_}")${NC}"
 
     # Log to CSV
-    local lLOG_ARRAY_OUT=("EMBA module name=P26_srec_extractor" "Extractor module=S-Record conversion" "Original file=${lSREC_FILE_PATH_}" "extracted file/dir=${lEXTRACTION_FILE_}" "file counter=" "further details=NA")
+    local lLOG_ARRAY_OUT=("EMBA module name=P26_srec_extractor")
+    lLOG_ARRAY_OUT+=("Extractor module=S-Record conversion")
+    lLOG_ARRAY_OUT+=("Original file=${lSREC_FILE_PATH_}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_FILE_}")
+    lLOG_ARRAY_OUT+=("file counter=")
+    lLOG_ARRAY_OUT+=("further details=NA")
     write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   else
     print_output "[-] Extraction of S-Record firmware file failed"

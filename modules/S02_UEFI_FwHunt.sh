@@ -106,7 +106,6 @@ fwhunter_logging() {
 
   print_ln
   sub_module_title "FwHunt UEFI vulnerability details"
-  write_csv_log "BINARY" "VERSION" "CVE identifier" "CVSS rating" "BINARLY ID"
 
   for lFWHUNTER_RESULT in "${FWHUNTER_RESULTS_ARR[@]}"; do
     local lCVE_RESULTS_BINARLY_ARR=()
@@ -136,14 +135,26 @@ fwhunter_logging() {
             # if we have CVE details we include it into our reporting
             print_output "[+] ${lFWHUNTER_BINARY_MATCH} ${ORANGE}:${GREEN} ${lFWHUNTER_RESULT}${GREEN}" "" "https://binarly.io/advisories/${lFWHUNTER_BINARLY_ID}"
             print_output "$(indent "${GREEN}CVE: ${ORANGE}${lBINARLY_ID_CVE}${NC}")"
-            write_csv_log "${lFWHUNTER_BINARY_MATCH}" "unknown" "${lBINARLY_ID_CVE}" "unknown" "${lFWHUNTER_BINARLY_ID}"
+            local lLOG_ARRAY_OUT=("EMBA module name=S02_UEFI_FwHunt")
+            lLOG_ARRAY_OUT+=("BINARY=${lFWHUNTER_BINARY_MATCH}")
+            lLOG_ARRAY_OUT+=("VERSION=unknown")
+            lLOG_ARRAY_OUT+=("CVE identifier=${lBINARLY_ID_CVE}")
+            lLOG_ARRAY_OUT+=("CVSS rating=unknown")
+            lLOG_ARRAY_OUT+=("BINARLY ID=${lFWHUNTER_BINARLY_ID}")
+            write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
           done
         done
       else
         for lFWHUNTER_BINARY_MATCH in "${lFWHUNTER_BINARY_MATCH_ARR[@]}"; do
           # if we do not have CVE details we can't include it into our reporting
           print_output "[+] ${lFWHUNTER_BINARY_MATCH} ${ORANGE}:${GREEN} ${lFWHUNTER_RESULT}${NC}" "" "https://binarly.io/advisories/${lFWHUNTER_BINARLY_ID}"
-          write_csv_log "${lFWHUNTER_BINARY_MATCH}" "unknown" "${lFWHUNTER_CVE_ID:-NA}" "unknown" "${lFWHUNTER_BINARLY_ID}"
+          local lLOG_ARRAY_OUT=("EMBA module name=S02_UEFI_FwHunt")
+          lLOG_ARRAY_OUT+=("BINARY=${lFWHUNTER_BINARY_MATCH}")
+          lLOG_ARRAY_OUT+=("VERSION=unknown")
+          lLOG_ARRAY_OUT+=("CVE identifier=NA")
+          lLOG_ARRAY_OUT+=("CVSS rating=unknown")
+          lLOG_ARRAY_OUT+=("BINARLY ID=${lFWHUNTER_BINARLY_ID}")
+          write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
         done
       fi
     fi

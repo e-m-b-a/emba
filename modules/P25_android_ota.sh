@@ -74,6 +74,11 @@ android_ota_extractor() {
   done
   wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-  local lLOG_ARRAY_OUT=("EMBA module name=P25_android_ota" "Extractor module=Android OTA extractor" "Original file=${lOTA_INIT_PATH_}" "extracted file/dir=${lEXTRACTION_DIR_}" "file counter=${#lFILES_OTA_ARR[@]}" "further details=via payload_dumper.py")
+  local lLOG_ARRAY_OUT=("EMBA module name=P25_android_ota")
+  lLOG_ARRAY_OUT+=("Extractor module=Android OTA extractor")
+  lLOG_ARRAY_OUT+=("Original file=${lOTA_INIT_PATH_}")
+  lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+  lLOG_ARRAY_OUT+=("file counter=${#lFILES_OTA_ARR[@]}")
+  lLOG_ARRAY_OUT+=("further details=via payload_dumper.py")
   write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }
