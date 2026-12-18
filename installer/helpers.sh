@@ -18,16 +18,20 @@
 
 print_help() {
   echo -e "\\n""${CYAN}""USAGE""${NC}"
-  echo -e "${CYAN}""-d""${NC}""         Default installation of all dependencies needed for EMBA in default/docker mode (typical initial installation)"
-  echo -e "${CYAN}""-D""${NC}""         Only used via docker-compose for building EMBA docker container"
-  echo -e "${CYAN}""-F""${NC}""         Developer installation (for running on your host in developer mode - deprecated and unsupported)"
+  echo -e "${CYAN}""-d""${NC}""         Default installation of all dependencies needed for EMBA in default mode (typical initial installation)"
   echo -e "${CYAN}""-f""${NC}""         Bypass multiple checks (for headless installations)"
-  echo -e "${CYAN}""-g""${NC}""         Install all dependencies for EMBA tests via Github actions (CVE-search database not populated)""${NC}"
+  echo -e "${CYAN}""-g""${NC}""         Install all dependencies for EMBA tests via Github actions""${NC}"
   echo -e "${CYAN}""-h""${NC}""         Print this help message"
-  echo -e "${CYAN}""-l""${NC}""         List all dependencies of EMBA (deprecated)"
   echo -e "${CYAN}""-r""${NC}""         Remove a default installation of EMBA"
   echo -e "${CYAN}""-s""${NC}""         Switch to HTTPS repositories"
   echo -e "${CYAN}""-c {x}""${NC}""     Choose docker image to install (replace {x} with the name)"
+  echo
+}
+
+print_help_docker() {
+  echo -e "\\n""${CYAN}""USAGE""${NC}"
+  echo -e "${CYAN}""-h""${NC}""         Print this help message"
+  echo -e "${CYAN}""-s""${NC}""         Switch to HTTPS repositories"
   echo
 }
 

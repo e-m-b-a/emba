@@ -27,4 +27,4 @@ jobs:
 
       - name: Run unit tests
         run: |
-          bats tests/helpers/ tests/modules/
+          bats tests/helpers/ tests/modules/ tests/installer/
