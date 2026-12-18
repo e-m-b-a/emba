@@ -206,7 +206,12 @@ exe_extractor() {
   done
   wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-  write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-  write_csv_log "EXE extractor" "${lFIRMWARE_PATH}" "${lEXTRACTION_DIR}" "${#lFILES_EXE_ARR[@]}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P07_windows_exe_extract")
+  lLOG_ARRAY_OUT+=("Extractor module=EXE extractor")
+  lLOG_ARRAY_OUT+=("Original file=${lFIRMWARE_PATH}")
+  lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR}")
+  lLOG_ARRAY_OUT+=("file counter=${#lFILES_EXE_ARR[@]}")
+  lLOG_ARRAY_OUT+=("further details=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   print_ln
 }

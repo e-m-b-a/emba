@@ -39,7 +39,7 @@ setup() {
   sub_module_title() { :; }
   print_output() { :; }
   print_ln() { :; }
-  write_csv_log() { :; }
+  write_module_log_entry() { :; }
   detect_root_dir_helper() { :; }
   linux_basic_identification() { printf '0\n'; }
   binwalker_matryoshka() {
