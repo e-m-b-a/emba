@@ -15,7 +15,8 @@
 # Author(s): Michael Messner, Pascal Eckmann
 # Contributor(s): Stefan Haboeck, Nikolas Papaioannou
 
-# Description:  Installs needed stuff for EMBA
+# Description:  Installs needed stuff for running EMBA via docker on the host
+#               For the EMBA docker image itself see installer-docker.sh
 
 # if the installer fails you can try to change it to 0
 STRICT_MODE=1
@@ -44,14 +45,9 @@ if [[ "${STRICT_MODE}" -eq 1 ]]; then
   trap 'wickStrictModeFail $? | tee -a /tmp/emba_installer.log' ERR # The ERR trap is triggered when a script catches an error
 fi
 
-# install docker EMBA
-export IN_DOCKER=0
-export DOCKER_SETUP=0
-# list dependencies
-export LIST_DEP=0
-export FULL=0
 export REMOVE=0
 export FORCE=0
+export DEFAULT_INSTALL=0
 # other os stuff
 export OTHER_OS=0
 export UBUNTU_OS=0
@@ -59,9 +55,6 @@ export RHEL_OS=0
 export WSL=0
 export GH_ACTION=0
 export SSL_REPOS=0
-if [[ -f /installer/gh_action ]]; then
-  export GH_ACTION=1
-fi
 
 ## Color definition
 export RED="\033[0;31m"
@@ -103,45 +96,24 @@ if [[ "$#" -lt 1 ]]; then
   exit 1
 fi
 
-while getopts CdDfFghlrsc: OPT; do
+while getopts dfghrsc: OPT; do
   case ${OPT} in
   d)
-    export DOCKER_SETUP=1
-    export CVE_SEARCH=0
-    echo -e "${GREEN}${BOLD}Install all dependencies for EMBA in default/docker mode${NC}"
-    ;;
-  D)
-    export IN_DOCKER=1
-    export DOCKER_SETUP=0
-    export CVE_SEARCH=0
-    echo -e "${GREEN}${BOLD}Install EMBA in docker image - used for building a docker image${NC}"
+    export DEFAULT_INSTALL=1
+    echo -e "${GREEN}${BOLD}Install all dependencies for EMBA in default mode${NC}"
     ;;
   f)
     export FORCE=1
     echo -e "${GREEN}${BOLD}Forcing install - bypassing multiple checks${NC}"
     ;;
-  F)
-    export FULL=1
-    export DOCKER_SETUP=0
-    export CVE_SEARCH=1
-    echo -e "${GREEN}${BOLD}Install all dependencies for developer mode (deprecated and not supported anymore)${NC}"
-    ;;
   g)
-    export DOCKER_SETUP=1
+    export DEFAULT_INSTALL=1
     export GH_ACTION=1
-    export CVE_SEARCH=0
-    echo -e "${GREEN}${BOLD}Install all dependecies for EMBA test via Github actions${NC}"
-    echo -e "${GREEN}${BOLD}This mode is a default installation without populating the CVE-search database${NC}"
+    echo -e "${GREEN}${BOLD}Install all dependencies for EMBA test via Github actions${NC}"
     ;;
   h)
     print_help
     exit 0
-    ;;
-  l)
-    export LIST_DEP=1
-    export CVE_SEARCH=0
-    export DOCKER_SETUP=0
-    echo -e "${GREEN}${BOLD}List all dependecies (Warning: deprecated feature)${NC}"
     ;;
   r)
     export REMOVE=1
@@ -168,7 +140,7 @@ if [[ "${GH_ACTION}" -eq 1 ]]; then
 fi
 
 # make sure the argument combination passed results in a valid install operation
-if [[ ! ("${LIST_DEP}" -eq 1 || "${DOCKER_SETUP}" -eq 1 || "${FULL}" -eq 1 || "${REMOVE}" -eq 1 || "${IN_DOCKER}" -eq 1) ]]; then
+if [[ "${DEFAULT_INSTALL}" -eq 0 ]] && [[ "${REMOVE}" -eq 0 ]]; then
   echo -e "${RED}""${BOLD}""Missing operation""${NC}"
   echo -e "\n\n------------------------------------------------------------------"
   echo -e "If you are going to install EMBA in default mode you can use:"
@@ -183,13 +155,6 @@ if ! [[ -v CONTAINER ]]; then
     CONTAINER="$(grep image docker-compose.yml | awk '{print $2}' | sort -u)"
   else
     CONTAINER="embeddedanalyzer/emba"
-  fi
-fi
-
-if [[ "${LIST_DEP}" -eq 1 ]]; then
-  echo -e "\n${ORANGE}WARNING: This feature is deprecated and not maintained anymore.${NC}"
-  if [[ "${FORCE}" -ne 1 ]]; then
-    read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
   fi
 fi
 
@@ -252,7 +217,7 @@ if ! grep -q "ssse3" /proc/cpuinfo 2>/dev/null; then
   fi
 fi
 
-if ! [[ "${EUID}" -eq 0 ]] && [[ "${LIST_DEP}" -eq 0 ]]; then
+if ! [[ "${EUID}" -eq 0 ]]; then
   echo -e "\\n""${RED}""Run EMBA installation script with root permissions!""${NC}\\n"
   print_help
   exit 1
@@ -269,74 +234,70 @@ fi
 
 # quick check if we have enough disk space for the docker image
 
-if [[ "${IN_DOCKER}" -eq 0 ]]; then
-  if [[ -d "/var/lib/docker/" ]]; then
-    # docker is already installed
-    DDISK="/var/lib/docker"
-  else
-    # default
-    DDISK="/var/lib/"
-  fi
+if [[ -d "/var/lib/docker/" ]]; then
+  # docker is already installed
+  DDISK="/var/lib/docker"
+else
+  # default
+  DDISK="/var/lib/"
+fi
 
-  FREE_SPACE=$(df --output=avail "${DDISK}" | awk 'NR==2')
-  if [[ "${FREE_SPACE}" -lt 19000000 ]]; then
-    echo -e "\\n""${ORANGE}""EMBA installation in default mode needs a minimum of 18Gig for the docker image""${NC}"
-    echo -e "\\n""${ORANGE}""Please free enough space on /var/lib/docker""${NC}"
-    echo -e "\\n""${ORANGE}""Please check the documentation https://github.com/e-m-b-a/emba/wiki/Installation#prerequisites""${NC}"
-    echo ""
-    df -h || true
-    echo ""
-    if [[ "${FORCE}" -ne 1 ]]; then
-      read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
-    fi
-  fi
-
-  TOTAL_MEMORY="$(grep MemTotal /proc/meminfo | awk '{print $2}' || true)"
-  if [[ "${TOTAL_MEMORY}" -lt 4000000 ]]; then
-    echo -e "\\n""${ORANGE}""EMBA installation in default mode needs a minimum of 4Gig of RAM""${NC}"
-    echo -e "\\n""${ORANGE}""Please check the documentation https://github.com/e-m-b-a/emba/wiki/Installation#prerequisites""${NC}"
-    echo ""
-    if [[ "${FORCE}" -ne 1 ]]; then
-      read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
-    fi
+FREE_SPACE=$(df --output=avail "${DDISK}" | awk 'NR==2')
+if [[ "${FREE_SPACE}" -lt 19000000 ]]; then
+  echo -e "\\n""${ORANGE}""EMBA installation in default mode needs a minimum of 18Gig for the docker image""${NC}"
+  echo -e "\\n""${ORANGE}""Please free enough space on /var/lib/docker""${NC}"
+  echo -e "\\n""${ORANGE}""Please check the documentation https://github.com/e-m-b-a/emba/wiki/Installation#prerequisites""${NC}"
+  echo ""
+  df -h || true
+  echo ""
+  if [[ "${FORCE}" -ne 1 ]]; then
+    read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
   fi
 fi
 
-if [[ "${LIST_DEP}" -eq 0 ]]; then
-  if ! [[ -d "external" ]]; then
-    echo -e "\\n""${ORANGE}""Created external directory: ./external""${NC}"
-    mkdir external
-    # currently this is needed for full install on Ubuntu
-    # the freetz installation is running as freetzuser and needs write access:
-    chown "${ORIG_USER}":"${ORIG_GROUP}" ./external
-    chmod 777 ./external
-  else
-    echo -e "\\n""${ORANGE}""WARNING: external directory available: ./external""${NC}"
-    echo -e "${ORANGE}""Please remove it before proceeding ...""${NC}"
-    echo ""
-    if [[ "${FORCE}" -ne 1 ]]; then
-      read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
-    fi
+TOTAL_MEMORY="$(grep MemTotal /proc/meminfo | awk '{print $2}' || true)"
+if [[ "${TOTAL_MEMORY}" -lt 4000000 ]]; then
+  echo -e "\\n""${ORANGE}""EMBA installation in default mode needs a minimum of 4Gig of RAM""${NC}"
+  echo -e "\\n""${ORANGE}""Please check the documentation https://github.com/e-m-b-a/emba/wiki/Installation#prerequisites""${NC}"
+  echo ""
+  if [[ "${FORCE}" -ne 1 ]]; then
+    read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
   fi
+fi
 
-  echo -e "\\n""${ORANGE}""Update package lists.""${NC}"
-  if [[ "${SSL_REPOS}" -eq 1 ]]; then
-    apt-get -y update
-    apt-get -y install apt-transport-https ca-certificates
-    if [[ -f /etc/apt/sources.list ]]; then
-      sed -i 's/deb http:\/\//deb https:\/\//g' /etc/apt/sources.list
-      sed -i 's/deb-src http:\/\//deb-src https:\/\//g' /etc/apt/sources.list
-    fi
-    if [[ -f /etc/apt/sources.list.d/kali.sources ]]; then
-      sed -i 's/http:\/\//https:\/\//g' /etc/apt/sources.list.d/kali.sources
-    fi
+if ! [[ -d "external" ]]; then
+  echo -e "\\n""${ORANGE}""Created external directory: ./external""${NC}"
+  mkdir external
+  # currently this is needed for full install on Ubuntu
+  # the freetz installation is running as freetzuser and needs write access:
+  chown "${ORIG_USER}":"${ORIG_GROUP}" ./external
+  chmod 777 ./external
+else
+  echo -e "\\n""${ORANGE}""WARNING: external directory available: ./external""${NC}"
+  echo -e "${ORANGE}""Please remove it before proceeding ...""${NC}"
+  echo ""
+  if [[ "${FORCE}" -ne 1 ]]; then
+    read -p "If you know what you are doing you can press any key to continue ..." -n1 -s -r
   fi
-  if [[ "${RHEL_OS}" -eq 1 ]]; then
-    dnf install epel-release -y
-    dnf update -y
-  else
-    apt-get -y update
+fi
+
+echo -e "\\n""${ORANGE}""Update package lists.""${NC}"
+if [[ "${SSL_REPOS}" -eq 1 ]]; then
+  apt-get -y update
+  apt-get -y install apt-transport-https ca-certificates
+  if [[ -f /etc/apt/sources.list ]]; then
+    sed -i 's/deb http:\/\//deb https:\/\//g' /etc/apt/sources.list
+    sed -i 's/deb-src http:\/\//deb-src https:\/\//g' /etc/apt/sources.list
   fi
+  if [[ -f /etc/apt/sources.list.d/kali.sources ]]; then
+    sed -i 's/http:\/\//https:\/\//g' /etc/apt/sources.list.d/kali.sources
+  fi
+fi
+if [[ "${RHEL_OS}" -eq 1 ]]; then
+  dnf install epel-release -y
+  dnf update -y
+else
+  apt-get -y update
 fi
 
 # setup the python virtual environment in external directory
@@ -457,60 +418,10 @@ if [[ "${WSL}" -eq 1 ]]; then
   reset
 fi
 
-if [[ "${CVE_SEARCH}" -ne 1 ]] || [[ "${DOCKER_SETUP}" -ne 1 ]] || [[ "${IN_DOCKER}" -eq 1 ]]; then
+I05_emba_docker_image_dl
 
-  I01_default_apps
-
-  I13_disasm
-
-  I05_emba_docker_image_dl
-
-  IP00_extractors
-
-  IP35_uefi_extraction
-
-  IP61_unblob
-
-  IP99_binwalk_default
-
-  I02_UEFI_fwhunt
-
-  I17_apk_check
-
-  I20_sourcecode_check
-
-  I24_25_kernel_tools
-
-  I108_stacs_password_search
-
-  I110_yara_check
-
-  I199_default_tools_github
-
-  I120_cwe_checker
-
-  IL10_system_emulator
-
-  IL15_emulated_checks_init
-
-  IL16_legacy_ssl_curl
-
-  IF17_cve_bin_tool
-
-  IF50_aggregator_common
-
-  if [[ -f "${INSTALLER_DIR}/EMBA_python_imports.sh" ]]; then
-    # testing and fixing python imports
-    python_imports_check 1 "./external/emba_venv"
-  else
-    echo -e "\\n${MAGENTA}${BOLD}INFO: Python imports checker not available!${NC}"
-  fi
-fi
-
-if [[ "${IN_DOCKER}" -ne 1 ]]; then
-  # NVD CVE data feed is always installed on the host:
-  IF20_nvd_feed
-fi
+# NVD CVE data feed is always installed on the host:
+IF20_nvd_feed
 
 deactivate destructive
 
@@ -519,15 +430,11 @@ cd "${HOME_PATH}" || exit 1
 # we reset the permissions of external from 777 back to 755:
 chmod 755 ./external
 
-if [[ "${LIST_DEP}" -eq 0 ]] || [[ ${IN_DOCKER} -eq 0 ]] || [[ ${DOCKER_SETUP} -eq 1 ]] || [[ ${FULL} -eq 1 ]]; then
-  echo -e "\\n""${MAGENTA}""${BOLD}""Installation notes:""${NC}"
-  echo -e "\\n""${MAGENTA}""WARNING: If you plan using the emulator (-E switch) your host and your internal network needs to be protected.""${NC}"
-  echo -e "\\n""${MAGENTA}""INFO: Do not forget to checkout current development of EMBA at https://github.com/e-m-b-a.""${NC}"
-fi
+echo -e "\\n""${MAGENTA}""${BOLD}""Installation notes:""${NC}"
+echo -e "\\n""${MAGENTA}""WARNING: If you plan using the emulator (-E switch) your host and your internal network needs to be protected.""${NC}"
+echo -e "\\n""${MAGENTA}""INFO: Do not forget to checkout current development of EMBA at https://github.com/e-m-b-a.""${NC}"
 if [[ "${WSL}" -eq 1 ]]; then
-  echo -e "\\n""${MAGENTA}""INFO: In the current WSL installation the docker and mongod services started manually!""${NC}"
+  echo -e "\\n""${MAGENTA}""INFO: In the current WSL installation the docker and mongod services started manually!${NC}"
 fi
 
-if [[ "${LIST_DEP}" -eq 0 ]]; then
-  echo -e "${GREEN}""EMBA installation finished ""${NC}"
-fi
+echo -e "${GREEN}""EMBA installation finished ""${NC}"
