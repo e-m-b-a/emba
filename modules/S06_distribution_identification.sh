@@ -317,6 +317,8 @@ get_csv_rule_distri() {
   lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/(axis) os \(based on .* from the yocto project\) ([0-9]+(\.[0-9]+)+?)/\1:\2/')"
   #   MikroTik routerOS V2.4 (c) 1999-2001       http://mikrotik.com/
   lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/.*mikrotik\ routeros\ v([0-9]\.[0-9]+).*/:mikrotik:routeros:\1/')"
+  # QNX Neutrino 6.5.0-sp1
+  lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/qnx\ neutrino\ ([0-9]+(\.[0-9]+)+(-sp[0-9]+)?).*/:qnx:neutrino_rtos:\1/')"
   lVERSION_IDENTIFIER="${lVERSION_IDENTIFIER// /:}"
 
   # ensure we have filled all the fields

@@ -113,6 +113,27 @@ teardown() {
   [ "$(build_purl_identifier "${result:-NA}" "deb" "curl" "8.0" "amd64")" = "pkg:deb/generic/curl@8.0?arch=amd64" ]
 }
 
+@test "distri_check identifies QNX from the IFS boot directory" {
+  FIRMWARE_PATH="${LOG_DIR}/firmware"
+  export EXCL_FIND=()
+  mkdir -p "${FIRMWARE_PATH}/proc/boot"
+  printf '%s\n' '[+script] .script = {' 'procnto-smp-instr' >"${FIRMWARE_PATH}/proc/boot/.script"
+  printf 'QNX Neutrino 6.5.0SP1 built with qnx6.5.0-sp1\n' >"${FIRMWARE_PATH}/proc/boot/libc.so"
+
+  result="$(distri_check)"
+  [ "${result}" = "qnx-6.5.0-sp1" ]
+}
+
+@test "distri_check falls back to the QNX marker without a release token" {
+  FIRMWARE_PATH="${LOG_DIR}/firmware"
+  export EXCL_FIND=()
+  mkdir -p "${FIRMWARE_PATH}/proc/boot"
+  printf '%s\n' '[+script] .script = {' >"${FIRMWARE_PATH}/proc/boot/.script"
+
+  result="$(distri_check)"
+  [ "${result}" = "qnx-neutrino" ]
+}
+
 @test "get_confidence_string maps 1 to very-low" {
   result="$(get_confidence_string 1)"
   [ "${result}" = "very-low" ]
