@@ -1,0 +1,31 @@
+{
+  "identifier": "privoxy",
+  "parsing_mode": [
+    "normal"
+  ],
+  "licenses": [
+    "GPL-2.0-or-later"
+  ],
+  "links": [
+    "https://www.privoxy.org/"
+  ],
+  "grep_commands": [
+    "Privoxy\\ version\\ [0-9](\\.[0-9]+)+"
+  ],
+  "vendor_names": [
+    "privoxy"
+  ],
+  "product_names": [
+    "privoxy"
+  ],
+  "version_extraction": [
+    "sed -r 's/Privoxy\\ version\\ ([0-9](\\.[0-9]+)+).*/:privoxy:privoxy:\\1/'"
+  ],
+  "affected_paths": [
+    "NA"
+  ],
+  "live_grep_commands": [],
+  "strict_grep_commands": [],
+  "zgrep_grep_commands": [],
+  "emulation_only_grep_commands": []
+}
