@@ -1719,11 +1719,11 @@ get_networking_details_emulation() {
     if [[ -v lPORTS_ARR[@] ]]; then
       for lPORT in "${lPORTS_ARR[@]}"; do
         lSERVICE_NAME=$(strip_color_codes "$(echo "${lPORT}" | sed -e 's/.*\((.*)\).*/\1/g' | tr -d "(" | tr -d ")")")
-        lSERVICE_NAME="${lSERVICE_NAME//[![:print:]]/}"
+        lSERVICE_NAME="$(sanitize_shell_input "${lSERVICE_NAME}")"
         lTCP_PORT=$(strip_color_codes "$(echo "${lPORT}" | grep "SOCK_STREAM" | sed 's/.*SOCK_STREAM,\ //' | sort -u | cut -d: -f2)" || true)
-        lTCP_PORT="${lTCP_PORT//[![:print:]]/}"
+        lTCP_PORT="$(sanitize_shell_input "${lTCP_PORT}")"
         lUDP_PORT=$(strip_color_codes "$(echo "${lPORT}" | grep "SOCK_DGRAM" | sed 's/.*SOCK_DGRAM,\ //' | sort -u | cut -d: -f2)" || true)
-        lUDP_PORT="${lUDP_PORT//[![:print:]]/}"
+        lUDP_PORT="$(sanitize_shell_input "${lUDP_PORT}")"
 
         if [[ "${lTCP_PORT}" =~ [0-9]+ ]]; then
           print_output "[*] Detected TCP service startup: ${ORANGE}${lSERVICE_NAME}${NC} / ${ORANGE}${lTCP_PORT}${NC}"
@@ -2293,7 +2293,9 @@ write_network_config_to_filesystem() {
       mapfile -t MISSING_FILES < <(printf "%s\n" "${MISSING_FILES[@]}" | sort -u)
 
       for lFILE_PATH_MISSING in "${MISSING_FILES[@]}"; do
-        lFILE_PATH_MISSING="${lFILE_PATH_MISSING//[![:print:]]/}"
+        lFILE_PATH_MISSING="$(sanitize_shell_input "${lFILE_PATH_MISSING}")"
+        [[ -z "${lFILE_PATH_MISSING}" ]] && continue
+        [[ "${lFILE_PATH_MISSING}" == *".."* ]] && continue
         print_output "[*] Checking for missing area ${ORANGE}${lFILE_PATH_MISSING}${NC} in filesystem ..."
         [[ "${lFILE_PATH_MISSING}" == *"firmadyne"* ]] && continue
         [[ "${lFILE_PATH_MISSING}" == *"/proc/"* ]] && continue
@@ -2425,7 +2427,7 @@ nvram_searcher_emulation() {
     # check https://github.com/pr0v3rbs/FirmAE/blob/master/scripts/inferDefault.py
     echo "${lNVRAM_ENTRY}" >>"${LOG_PATH_MODULE}"/nvram/nvram_keys.tmp
     lNVRAM_KEY=$(echo "${lNVRAM_ENTRY}" | tr -s '[:blank:]')
-    lNVRAM_KEY="${lNVRAM_KEY//[![:print:]]/}"
+    lNVRAM_KEY="$(sanitize_shell_input "${lNVRAM_KEY}")"
     if [[ "${lNVRAM_KEY}" =~ [a-zA-Z0-9_] && "${#lNVRAM_KEY}" -gt 3 ]]; then
       # print_output "[*] NVRAM access detected: $ORANGE$NVRAM_KEY$NC"
       if grep -q "${lNVRAM_KEY}" "${lNVRAM_FILE_TMP}" 2>/dev/null; then
@@ -3028,6 +3030,7 @@ check_online_stat() {
 
 stopping_emulation_process() {
   local lIMAGE_NAME="${1:-}"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
 
   print_output "[*] Stopping emulation process" "no_log"
   pkill -9 -f "qemu-system-.*${lIMAGE_NAME}.*" &>/dev/null || true
