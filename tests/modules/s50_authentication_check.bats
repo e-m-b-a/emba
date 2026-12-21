@@ -79,6 +79,7 @@ EOF
 @test "user_zero reports UID 0 accounts in CSV and JSON" {
   local lPASSWD_FILE="${LOG_DIR}/firmware/etc/passwd"
   cat >"${lPASSWD_FILE}" <<'EOF'
+# nosemgrep
 root:x:0:0:root:/root:/bin/sh
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 backdoor:x:0:0::/:/bin/sh
