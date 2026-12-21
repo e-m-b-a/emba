@@ -11,7 +11,7 @@
 # EMBA is licensed under GPLv3
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Author(s): Michael Messner
+# Author(s): Mihai Macarie
 # Contributor(s): Mihai Macarie
 
 # Description:  Enriches the generated CycloneDX SBOM with data that is required for the
@@ -91,6 +91,7 @@ F18_sbom_cra_enrichment() {
   local lDEP_REPAIRED=0
   local lDEP_DROPPED=0
   local lDEP_BEFORE=0
+  local lDEP_TOTAL=0
   local lDEP_AFTER=0
   local lSBOM_TMP=""
 
@@ -109,6 +110,7 @@ F18_sbom_cra_enrichment() {
   [[ "${#ROOT_PATH[@]}" -gt 0 ]] && lROOT_PATH="${ROOT_PATH[0]}"
 
   mkdir -p "${lLICENSE_CACHE_DIR}"
+  rm -f -- "${SBOM_LOG_PATH}/CRA_metadata_urls.txt"
   rm -f -- "${lMAP_FILE}"
   mapfile -t lPURL_COMPONENTS_ARR < <(jq -r '.components[] | select(.purl != null) | [.["bom-ref"], .purl] | @tsv' "${lSBOM_JSON}")
 
@@ -265,17 +267,21 @@ F18_sbom_cra_enrichment() {
                     [ if $lPRODUCT != "" then {name:"ema:cra:product", value:$lPRODUCT} else empty end ] +
                     [ if $lPRODUCT_VERS != "" then {name:"ema:cra:product-version", value:$lPRODUCT_VERS} else empty end ] |
      (.components // []) as $lCOMPONENTS |
-     (reduce $lCOMPONENTS[] as $lC ({}; .[$lC.name] = ((.[$lC.name] // []) + [$lC["bom-ref"]])) | map_values(if length == 1 then .[0] else null end)) as $lNAME_IDX |
+     ($lCOMPONENTS | INDEX(.["bom-ref"])) as $by_ref |
+     (reduce $lCOMPONENTS[] as $c ({}; .[$c.name] += [$c])) as $by_name |
      (.dependencies // []) as $lDEPS |
-     .dependencies = [ $lDEPS[] | if ((.dependsOn // []) | length) > 0 then
+     .dependencies = [ $lDEPS[] | $by_ref[.ref] as $source | if ((.dependsOn // []) | length) > 0 then
         .dependsOn = ([ .dependsOn[] | if (type == "string") and test(".*-NO_VALID_REF-(.*)$") then
-          (capture(".*-NO_VALID_REF-(?<lN>.*)$").lN as $lREF_NAME | ($lNAME_IDX[$lREF_NAME] // ""))
+          (capture(".*-NO_VALID_REF-(?<name>.*)$").name as $name |
+           ($by_name[$name] // [] | map(select(($source.group == null or .group == $source.group) and
+             ($source.purl == null or .purl == null or (.purl | split("/")[0]) == ($source.purl | split("/")[0]))))) |
+           if length == 1 then .[0]["bom-ref"] else "" end)
         else . end ] | map(select(. != "")))
       else . end ] |
      .components |= map(. as $lC | ($lIDX[($lC["bom-ref"] // "")] // {}) as $lE |
-       $lC + ($lE | del(.ref)) |
+       $lC + (if (($lC.licenses // []) | length) > 0 then ($lE | del(.licenses)) else $lE end | del(.ref)) |
        if (($lE.supplier // null) != null) then .supplier = (if ((($lC.supplier.name // "Unknown") == "Unknown") or (($lC.supplier.name // null) == null)) then $lE.supplier else $lC.supplier end) else . end |
-       if ((($lE.properties // []) | length) > 0) then .properties = (($lC.properties // []) + $lE.properties) else . end)' \
+       if ((($lE.properties // []) | length) > 0) then .properties = (($lC.properties // []) + (if (($lC.licenses // []) | length) > 0 then [] else $lE.properties end)) else . end)' \
     "${lSBOM_JSON}" >"${lSBOM_TMP}"; then
     mv -- "${lSBOM_TMP}" "${lSBOM_OUT_JSON}"
   else
@@ -285,18 +291,19 @@ F18_sbom_cra_enrichment() {
     return
   fi
 
-  # the repair count is the difference of dangling references before and after
+  # Only unresolved placeholders can be removed during the merge.
   lDEP_BEFORE=$(jq -r '[.dependencies[]?.dependsOn[]? | select(type == "string" and test(".*-NO_VALID_REF-"))] | length' "${lSBOM_JSON}" 2>/dev/null || echo 0)
-  lDEP_AFTER=$(jq -r '[.dependencies[]?.dependsOn[]? | select(type == "string" and test(".*-NO_VALID_REF-"))] | length' "${lSBOM_OUT_JSON}" 2>/dev/null || echo 0)
-  lDEP_REPAIRED=$((lDEP_BEFORE - lDEP_AFTER))
-  lDEP_DROPPED=$(jq -r '[.dependencies[]? | select(((.dependsOn // []) | length) == 0)] | length' "${lSBOM_OUT_JSON}")
+  lDEP_AFTER=$(jq '[.dependencies[]?.dependsOn[]?] | length' "${lSBOM_OUT_JSON}")
+  lDEP_TOTAL=$(jq '[.dependencies[]?.dependsOn[]?] | length' "${lSBOM_JSON}")
+  lDEP_DROPPED=$((lDEP_TOTAL - lDEP_AFTER))
+  lDEP_REPAIRED=$((lDEP_BEFORE - lDEP_DROPPED))
 
   if [[ -f "${lVEX_SBOM}" ]]; then
     lVEX_COMP_CNT=$(jq -r '[.vulnerabilities[]?.affects[]?.ref? // empty] | unique | length' "${lVEX_SBOM}" 2>/dev/null || echo 0)
-    lCVE_CNT=$(jq -r '[.vulnerabilities[]?.id? // empty] | length' "${lVEX_SBOM}" 2>/dev/null || echo 0)
+    lCVE_CNT=$(jq -r '[.vulnerabilities[]?.id? // empty] | unique | length' "${lVEX_SBOM}" 2>/dev/null || echo 0)
   fi
   if [[ "${lCVE_CNT}" -eq 0 ]] && [[ -d "${lVEX_DIR}" ]] && [[ -n "$(find "${lVEX_DIR}" -maxdepth 1 -name '*.json' 2>/dev/null | head -n1)" ]]; then
-    lCVE_CNT=$(jq -s '[.[] | select(.id != null)] | length' "${lVEX_DIR}"/*.json 2>/dev/null || echo 0)
+    lCVE_CNT=$(jq -s '[.[].id // empty] | unique | length' "${lVEX_DIR}"/*.json 2>/dev/null || echo 0)
     lVEX_COMP_CNT=$(jq -s '[.[].affects[]?.ref? // empty] | unique | length' "${lVEX_DIR}"/*.json 2>/dev/null || echo 0)
   fi
   if [[ "${lCVE_CNT}" -gt 0 ]] || [[ "${lVEX_COMP_CNT}" -gt 0 ]]; then
@@ -395,7 +402,7 @@ write_cra_report() {
     echo "| Package components without resolvable license data | ${lFAIL_CNT} |"
     echo "| Package components skipped (unparsable purl) | ${lSKIP_CNT} |"
     echo "| Dependency edges repaired by F18 | ${lDEP_REPAIRED} |"
-    echo "| Dependency entries still unresolved | ${lDEP_DROPPED} |"
+    echo "| Unmatched or ambiguous dependency edges removed | ${lDEP_DROPPED} |"
     echo
     echo "## License coverage by ecosystem"
     echo

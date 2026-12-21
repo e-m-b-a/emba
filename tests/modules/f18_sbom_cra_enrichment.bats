@@ -253,7 +253,7 @@ EOF
 
   F18_sbom_cra_enrichment
 
-  [ "$(jq -r '.components[] | select(.name == "adduser") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-2.0-or-later" ]
+  [ "$(jq -r '.components[] | select(.name == "adduser") | .licenses[0].license.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-2+ with OpenSSL exception" ]
   [ "$(jq -r '.components[] | select(.name == "adduser") | .properties[] | select(.name == "ema:cra:license-exception") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "OpenSSL exception" ]
 }
 
@@ -277,7 +277,7 @@ EOF
   [ ! -s "${CURL_CALLS}" ]
 }
 
-@test "F18 tokenizes uppercase AND/OR operators in deb copyright files" {
+@test "F18 preserves uppercase AND/OR operators in deb copyright files" {
   cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
 {
   "bomFormat": "CycloneDX",
@@ -302,7 +302,7 @@ EOF
 
   F18_sbom_cra_enrichment
 
-  [ "$(jq -r '.components[] | select(.name == "adduser") | [.licenses[].license.id] | join(",")' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-2.0-only,MIT" ]
+  [ "$(jq -r '.components[] | select(.name == "adduser") | .licenses[0].license.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "MIT OR GPL-2.0-only" ]
   [ -z "$(jq -r '.components[] | select(.name == "adduser") | .licenses[] | select(.license.name == "OR") | .license.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" ]
 }
 
@@ -453,7 +453,7 @@ EOF
 @test "F18 reports F17 VEX results in the CRA report" {
   mkdir -p "${LOG_DIR}/f17_cve_bin_tool/json"
   printf '%s\n' '{"id":"CVE-2024-1234","affects":[{"ref":"ref-adduser"}]}' >"${LOG_DIR}/f17_cve_bin_tool/json/vex.json"
-  printf '%s\n' '{"vulnerabilities":[{"id":"CVE-2024-1234","affects":[{"ref":"ref-adduser"}]}]}' >"${SBOM_LOG_PATH}/EMBA_sbom_vex_only.json"
+  printf '%s\n' '{"vulnerabilities":[{"id":"CVE-2024-1234","affects":[{"ref":"ref-adduser"}]},{"id":"CVE-2024-1234","affects":[{"ref":"ref-adduser"}]}]}' >"${SBOM_LOG_PATH}/EMBA_sbom_vex_only.json"
   cat >"${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom.json" <<EOF
 {
   "bomFormat": "CycloneDX",
@@ -478,10 +478,12 @@ EOF
   "specVersion": "1.5",
   "components": [
     {"bom-ref": "ref-adduser", "type": "library", "name": "adduser", "version": "3.134", "purl": "pkg:deb/debian/adduser@3.134?arch=all&distro=debian-12", "supplier": {"name": "Unknown"}},
-    {"bom-ref": "ref-libc6", "type": "library", "name": "libc6", "version": "2.36"}
+    {"bom-ref": "ref-libc6", "type": "library", "name": "libc6", "version": "2.36"},
+    {"bom-ref":"another", "type":"library", "name":"libc6", "purl":"pkg:rpm/example/libc6@1"}
   ],
   "dependencies": [
-    {"ref": "ref-adduser", "dependsOn": ["78868d08-2040-4112-b1e6-ff6087295da9-NO_VALID_REF-libc6"]}
+    {"ref": "ref-adduser", "dependsOn": ["78868d08-2040-4112-b1e6-ff6087295da9-NO_VALID_REF-libc6","missing-NO_VALID_REF-absent"]},
+    {"ref":"ref-libc6","dependsOn":[]}
   ]
 }
 EOF
@@ -489,6 +491,7 @@ EOF
   F18_sbom_cra_enrichment
 
   [ "$(jq -r '.dependencies[] | select(.ref == "ref-adduser") | .dependsOn[0]' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "ref-libc6" ]
+  grep -Fq "Unmatched or ambiguous dependency edges removed | 1" "${SBOM_LOG_PATH}/CRA_SBOM_report.md"
   grep -Fq "Dependency edges repaired by F18 | 1" "${SBOM_LOG_PATH}/CRA_SBOM_report.md"
 }
 
@@ -559,7 +562,31 @@ EOF
 
   F18_sbom_cra_enrichment
 
-  [ "$(jq -r '.components[] | select(.name == "autoconf") | .licenses[0].license.id' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-3.0-or-later" ]
+  [ "$(jq -r '.components[] | select(.name == "autoconf") | .licenses[0].license.name' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "GPL-3+ with Autoconf-exception-3.0" ]
   [ "$(jq -r '.components[] | select(.name == "autoconf") | .properties[] | select(.name == "ema:cra:license-exception") | .value' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" = "Autoconf-exception-3.0" ]
   [ -z "$(jq -r '.components[] | select(.name == "autoconf") | [.licenses[].license.name? // empty | select(test("disclaimer|software|notice"))] | join(",")' "${SBOM_LOG_PATH}/EMBA_cyclonedx_sbom_cra.json")" ]
+}
+
+@test "F18 reads prepared Docker responses and records missing URLs without curl" {
+  export CONTAINER_NUMBER=1 EXT_DIR="${TMP_DIR}/external"
+  local lURL="https://pypi.org/pypi/example/json"
+  local lKEY=""
+  lKEY="$(printf '%s' "${lURL}" | sha256sum | cut -d' ' -f1)"
+  run cra_fetch_url "${lURL}"
+  [ "${status}" -eq 1 ]
+  grep -Fxq "${lURL}" "${SBOM_LOG_PATH}/CRA_metadata_urls.txt"
+  mkdir -p "${EXT_DIR}/cra_metadata"
+  echo metadata >"${EXT_DIR}/cra_metadata/${lKEY}"
+  cra_fetch_url "${lURL}" -o "${TMP_DIR}/response"
+  [ "$(<"${TMP_DIR}/response")" = metadata ]
+  [ ! -s "${CURL_CALLS}" ]
+}
+
+@test "F18 resolves absolute and relative documentation links inside the firmware" {
+  local lROOT="${ROOT_PATH[0]}"
+  mkdir -p "${lROOT}/usr/share/doc/base" "${lROOT}/licenses"
+  ln -s base "${lROOT}/usr/share/doc/example"
+  ln -s /licenses/example "${lROOT}/usr/share/doc/base/copyright"
+  touch "${lROOT}/licenses/example"
+  [ "$(cra_rootfs_file "${lROOT}" /usr/share/doc/example/copyright)" = "${lROOT}/licenses/example" ]
 }
