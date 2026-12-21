@@ -18,6 +18,7 @@
 restart_emulation() {
   local lIP_ADDRESS="${1:-}"
   local lIMAGE_NAME="${2:-}"
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
   # restart_scan is used to indicate a restarted scan. For this we do not need to restart the network
   local lRESTART_SCAN="${3:-0}"
   local lSTATE_CHECK_MECHANISM="${4:-"PING"}"
@@ -93,14 +94,24 @@ reset_network_emulation() {
   local lEXECUTE="${2:-}"
 
   local lEXECUTE_tmp=0
+  local lHOSTNETDEV=""
+  local lTAPDEV=""
 
   if ! [[ -v lIMAGE_NAME ]] || ! [[ -v ARCHIVE_PATH ]]; then
     return
   fi
 
   # Todo: handle network shutdown also on restarted tests
-  if [[ "${RESTART}" -ne 0 ]]; then
+  if [[ "${RESTART:-0}" -ne 0 ]]; then
     return
+  fi
+
+  lIMAGE_NAME="$(sanitize_shell_input "${lIMAGE_NAME}")"
+  if [[ -v HOSTNETDEV_0 ]]; then
+    lHOSTNETDEV="$(sanitize_shell_input "${HOSTNETDEV_0}")"
+  fi
+  if [[ -v TAPDEV_0 ]]; then
+    lTAPDEV="$(sanitize_shell_input "${TAPDEV_0}")"
   fi
 
   if [[ "${lEXECUTE}" -ne 0 ]]; then
@@ -111,22 +122,22 @@ reset_network_emulation() {
   if [[ "${lEXECUTE}" -eq 1 ]] && ! grep -q "Deleting route" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
     write_script_exec "echo -e \"Deleting route ...\n\"" "${ARCHIVE_PATH}"/run.sh 0
   fi
-  if [[ -v HOSTNETDEV_0 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip route flush dev" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+  if [[ -n "${lHOSTNETDEV}" ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip route flush dev" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
     print_output "[*] Deleting route..." "no_log"
-    write_script_exec "ip route flush dev ${HOSTNETDEV_0}" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE}"
+    write_script_exec "ip route flush dev ${lHOSTNETDEV}" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE}"
   fi
 
   if [[ "${lEXECUTE}" -eq 1 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "Bringing down TAP device" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
     print_output "[*] Bringing down TAP device..." "no_log"
     write_script_exec "echo -e \"Bringing down TAP device ...\n\"" "${ARCHIVE_PATH}"/run.sh 0
   fi
-  if [[ "${lEXECUTE}" -lt 2 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link set ${TAPDEV_0} down" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+  if [[ "${lEXECUTE}" -lt 2 ]] && [[ -n "${lTAPDEV}" ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link set ${lTAPDEV} down" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
     lEXECUTE_tmp=1
   else
     lEXECUTE_tmp="${lEXECUTE}"
   fi
-  if [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link set ${TAPDEV_0} down" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
-    write_script_exec "ip link set ${TAPDEV_0} down" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE_tmp}"
+  if [[ -n "${lTAPDEV}" ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link set ${lTAPDEV} down" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+    write_script_exec "ip link set ${lTAPDEV} down" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE_tmp}"
   fi
 
   if [[ "${lEXECUTE}" -eq 1 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "Removing VLAN" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
@@ -134,28 +145,28 @@ reset_network_emulation() {
     write_script_exec "echo -e \"Removing VLAN ...\n\"" "${ARCHIVE_PATH}"/run.sh 0
   fi
 
-  if [[ "${lEXECUTE}" -lt 2 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link delete ${HOSTNETDEV_0}" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+  if [[ "${lEXECUTE}" -lt 2 ]] && [[ -n "${lHOSTNETDEV}" ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link delete ${lHOSTNETDEV}" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
     lEXECUTE_tmp=1
   else
     lEXECUTE_tmp="${lEXECUTE}"
   fi
-  if [[ -v HOSTNETDEV_0 ]]; then
-    if [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link delete ${HOSTNETDEV_0}" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
-      write_script_exec "ip link delete ${HOSTNETDEV_0}" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE_tmp}"
+  if [[ -n "${lHOSTNETDEV}" ]]; then
+    if [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip link delete ${lHOSTNETDEV}" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+      write_script_exec "ip link delete ${lHOSTNETDEV}" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE_tmp}"
     fi
   fi
 
   if [[ "${lEXECUTE}" -eq 1 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "Deleting TAP device" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
-    print_output "Deleting TAP device ${TAPDEV_0}..." "no_log"
+    print_output "Deleting TAP device ${lTAPDEV}..." "no_log"
     write_script_exec "echo -e \"Deleting TAP device ...\n\"" "${ARCHIVE_PATH}"/run.sh 0
   fi
-  if [[ "${lEXECUTE}" -lt 2 ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip tuntap del dev ${TAPDEV_0} mode tap" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+  if [[ "${lEXECUTE}" -lt 2 ]] && [[ -n "${lTAPDEV}" ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip tuntap del dev ${lTAPDEV} mode tap" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
     lEXECUTE_tmp=1
   else
     lEXECUTE_tmp="${lEXECUTE}"
   fi
-  if [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip tuntap del dev ${TAPDEV_0} mode tap" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
-    write_script_exec "ip tuntap del dev ${TAPDEV_0} mode tap" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE_tmp}"
+  if [[ -n "${lTAPDEV}" ]] && [[ -f "${ARCHIVE_PATH}"/run.sh ]] && ! grep -q "ip tuntap del dev ${lTAPDEV} mode tap" "${ARCHIVE_PATH}"/run.sh >/dev/null; then
+    write_script_exec "ip tuntap del dev ${lTAPDEV} mode tap" "${ARCHIVE_PATH}"/run.sh "${lEXECUTE_tmp}"
   fi
 }
 
