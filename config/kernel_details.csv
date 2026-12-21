@@ -5579,6 +5579,8 @@ linux-6.1.191;30-Oct-2026
 linux-6.1.192;06-Nov-2026
 linux-6.1.193;23-Nov-2026
 linux-6.1.194;06-Dec-2026
+linux-6.1.195;14-Dec-2026
+linux-6.1.196;19-Dec-2026
 linux-6.2;20-Feb-2023
 linux-6.2.1;25-Feb-2023
 linux-6.2.2;03-Mar-2023
@@ -5806,6 +5808,8 @@ linux-6.6.161;30-Oct-2026
 linux-6.6.162;06-Nov-2026
 linux-6.6.163;23-Nov-2026
 linux-6.6.164;06-Dec-2026
+linux-6.6.165;14-Dec-2026
+linux-6.6.166;19-Dec-2026
 linux-6.7;08-Jan-2024
 linux-6.7.1;20-Jan-2024
 linux-6.7.2;25-Jan-2024
@@ -5994,6 +5998,8 @@ linux-6.12.118;17-Nov-2026
 linux-6.12.119;23-Nov-2026
 linux-6.12.120;30-Nov-2026
 linux-6.12.121;06-Dec-2026
+linux-6.12.122;14-Dec-2026
+linux-6.12.123;19-Dec-2026
 linux-6.13;20-Jan-2025
 linux-6.13.1;01-Feb-2025
 linux-6.13.2;08-Feb-2025
@@ -6126,6 +6132,9 @@ linux-6.18.64;17-Nov-2026
 linux-6.18.65;23-Nov-2026
 linux-6.18.66;30-Nov-2026
 linux-6.18.67;06-Dec-2026
+linux-6.18.68;14-Dec-2026
+linux-6.18.69;19-Dec-2026
+linux-6.18.70;20-Dec-2026
 linux-6.19;09-Feb-2026
 linux-6.19.1;16-Feb-2026
 linux-6.19.2;16-Feb-2026
@@ -6195,3 +6204,5 @@ linux-7.3.5;17-Nov-2026
 linux-7.3.6;23-Nov-2026
 linux-7.3.7;30-Nov-2026
 linux-7.3.8;06-Dec-2026
+linux-7.3.9;14-Dec-2026
+linux-7.3.10;19-Dec-2026
