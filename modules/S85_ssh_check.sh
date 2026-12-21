@@ -57,6 +57,7 @@ check_lzma_backdoor() {
   local lXZ_V_OUT=""
   local lOUTPUT="The xz release tarballs from version 5.6.0 in late February and version 5.6.1 on Mach the 9th contain malicious code."
   local lCHECK=0
+  local lJSON_ARRAY_OUT=()
 
   # shellcheck disable=SC2016
   mapfile -t lSSH_FILES_ARR < <(find "${LOG_DIR}"/firmware -name "*ssh*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ELF"' _ || true)
@@ -73,6 +74,8 @@ check_lzma_backdoor() {
         print_output "[+] Found ${ORANGE}${lLZMA_SSHD_ENTRY}${GREEN} with affected version in ${ORANGE}${lSSH_FILE/:*/}${GREEN}."
         write_link "https://www.cisa.gov/news-events/alerts/2024/03/29/reported-supply-chain-compromise-affecting-xz-utils-data-compression-library-cve-2024-3094"
         write_csv_log "xz/lzma backdoor" "${lSSH_FILE/:*/}" "CVE-2024-3094 (${lLZMA_SSHD_ENTRY})"
+        lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=xz/lzma backdoor" "file=${lSSH_FILE/:*/}" "detail=CVE-2024-3094 (${lLZMA_SSHD_ENTRY})")
+        write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         ((SSH_VUL_CNT += 1))
         lCHECK=1
       else
@@ -91,6 +94,8 @@ check_lzma_backdoor() {
       print_output "[+] Found ${ORANGE}${lLZMA_FILE/:*/}${GREEN} with affected version."
       write_link "https://www.cisa.gov/news-events/alerts/2024/03/29/reported-supply-chain-compromise-affecting-xz-utils-data-compression-library-cve-2024-3094"
       write_csv_log "xz/lzma backdoor" "${lLZMA_FILE/:*/}" "CVE-2024-3094"
+      lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=xz/lzma backdoor" "file=${lLZMA_FILE/:*/}" "detail=CVE-2024-3094")
+      write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
       ((SSH_VUL_CNT += 1))
       lCHECK=1
     fi
@@ -108,6 +113,8 @@ check_lzma_backdoor() {
       write_link "https://www.cisa.gov/news-events/alerts/2024/03/29/reported-supply-chain-compromise-affecting-xz-utils-data-compression-library-cve-2024-3094"
       strings "${lXZ_FILE/:*/}" | grep -q "5\.6\.[01]" | tee -a "${LOG_FILE}" || true
       write_csv_log "xz/lzma backdoor" "${lXZ_FILE/:*/}" "CVE-2024-3094 (${lXZ_V_OUT})"
+      lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=xz/lzma backdoor" "file=${lXZ_FILE/:*/}" "detail=CVE-2024-3094 (${lXZ_V_OUT})")
+      write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
       ((SSH_VUL_CNT += 1))
       lCHECK=1
     fi
@@ -123,6 +130,7 @@ search_ssh_files() {
   local lSSH_FILE=""
   local lSSHD_ISSUES_ARR=()
   local lS_ISSUE=""
+  local lJSON_ARRAY_OUT=()
 
   mapfile -t lSSH_FILES_ARR < <(config_find "${CONFIG_DIR}""/ssh_files.cfg")
 
@@ -144,6 +152,8 @@ search_ssh_files() {
                 if [[ "${lS_ISSUE}" =~ ^\([0-9+]\)\ \[[A-Z]+\]\  ]]; then
                   print_output "[+] ${lS_ISSUE}"
                   write_csv_log "sshd config issue" "${lSSH_FILE}" "${lS_ISSUE//[[:space:]]/ }"
+                  lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=sshd config issue" "file=${lSSH_FILE}" "detail=${lS_ISSUE//[[:space:]]/ }")
+                  write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
                   ((SSH_VUL_CNT += 1))
                 # print everything else (except RESULTS and done) as usual output
                 elif ! [[ "${lS_ISSUE}" == *RESULTS* || "${lS_ISSUE}" == *done* ]]; then
@@ -157,6 +167,8 @@ search_ssh_files() {
           elif [[ "$(basename "${lSSH_FILE}")" == *"authorized_key"* ]]; then
             print_output "[+] Warning: Possible ${ORANGE}authorized_key${GREEN} backdoor detected: ${ORANGE}${lSSH_FILE}${NC}"
             write_csv_log "authorized_key backdoor" "${lSSH_FILE}" "Possible Backdoor"
+            lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=authorized_key backdoor" "file=${lSSH_FILE}" "detail=Possible Backdoor")
+            write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
             ((SSH_VUL_CNT += 1))
           fi
         fi
@@ -176,11 +188,14 @@ check_squid() {
   local lCONF_FOUND=0
   local lSQUID_E=""
   local lSQUID_PATHS_ARR=()
+  local lJSON_ARRAY_OUT=()
 
   while read -r lSQUID_FILE; do
     lSQUID_FILE=$(cut -d ';' -f2 <<<"${lSQUID_FILE}") # field 2
     print_output "[+] Found possible squid executable: ""${ORANGE}$(print_path "${lSQUID_FILE/;*/}")${NC}"
     write_csv_log "Squid executable" "${lSQUID_FILE}" "NA"
+    lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=Squid executable" "file=${lSQUID_FILE}" "detail=NA")
+    write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
     ((SQUID_VUL_CNT += 1))
   done < <(grep "squid" "${P99_CSV_LOG}" | grep ";ELF" || true)
   [[ "${SQUID_VUL_CNT}" -eq 0 ]] && print_output "[-] No possible squid executable found"
@@ -197,11 +212,15 @@ check_squid() {
         lCHECK=1
         print_output "[+] Found squid config: ""${ORANGE}$(print_path "${lSQUID_E}")${NC}"
         write_csv_log "Squid config" "${lSQUID_E}/squid.conf" "NA"
+        lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=Squid config" "file=${lSQUID_E}/squid.conf" "detail=NA")
+        write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         ((SQUID_VUL_CNT += 1))
       elif [[ -f "${lSQUID_E}""/squid3.conf" ]]; then
         lCHECK=1
         print_output "[+] Found squid config: ""${ORANGE}$(print_path "${lSQUID_E}")${NC}"
         write_csv_log "Squid config" "${lSQUID_E}/squid3.conf" "NA"
+        lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=Squid config" "file=${lSQUID_E}/squid3.conf" "detail=NA")
+        write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         ((SQUID_VUL_CNT += 1))
       fi
       if [[ ${lCHECK} -eq 1 ]]; then

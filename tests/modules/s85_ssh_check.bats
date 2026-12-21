@@ -18,6 +18,11 @@ load ../setup.bash
 
 sub_module_title() { :; }
 write_csv_log() { :; }
+write_json_module_log_entry() {
+  local lJSON_LINE=""
+  printf -v lJSON_LINE '%s;' "$@"
+  printf '%s\n' "${lJSON_LINE}" >>"${JSON_CAPTURE_FILE}"
+}
 print_path() { echo "${1}"; }
 indent() { echo "${1}"; }
 print_output() { echo "${1}"; }
@@ -33,6 +38,7 @@ setup() {
   ETC_PATHS=("${FIRMWARE_PATH}/etc" "${FIRMWARE_PATH}/etc_ro")
   EXCLUDE_PATHS=()
   P99_CSV_LOG="${LOG_DIR}/p99.csv"
+  JSON_CAPTURE_FILE="${TMP_DIR}/s85_json_capture.log"
   SQUID_VUL_CNT=0
   mkdir -p "${ETC_PATHS[@]}"
   touch "${P99_CSV_LOG}"
@@ -50,10 +56,12 @@ teardown() {
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"[+] Found squid config: "*"${FIRMWARE_PATH}/etc/squid"* ]]
   [[ "${output}" != *"No squid configuration found"* ]]
+  grep -F -x -q "EMBA module name=S85_ssh_check;finding=Squid config;file=${FIRMWARE_PATH}/etc/squid/squid.conf;detail=NA;" "${JSON_CAPTURE_FILE}"
 }
 
 @test "check_squid reports a missing squid config" {
   run check_squid
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"[-] No squid configuration found."* ]]
+  [ ! -s "${JSON_CAPTURE_FILE}" ]
 }

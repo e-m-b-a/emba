@@ -92,6 +92,7 @@ search_shadow() {
   local lSHADOW_FILE=""
   local lHASH=""
   local lCHECK=0
+  local lJSON_ARRAY_OUT=()
 
   # shellcheck disable=SC2016
   mapfile -t lSHADOW_FILE_PATHS_ARR < <(find "${LOG_DIR}"/firmware -xdev -name "*shadow*" -print0 | xargs -r -0 -P 16 -n 1 sh -c 'file -- "$1" | grep "ASCII text" | cut -d: -f1' _ || true)
@@ -117,11 +118,15 @@ search_shadow() {
         if [[ "${lHTYPE}" == "unknown" ]]; then
           print_output "[+] Found shadow file ""${ORANGE}$(print_path "${lSHADOW_FILE}")${GREEN} with possible hash ${ORANGE}${lHASH}${NC}"
           write_csv_log "shadow hash" "${lSHADOW_FILE}" "NA" "${lHASH}" "unknown"
+          lJSON_ARRAY_OUT=("EMBA module name=S50_authentication_check" "issue type=shadow hash" "file=${lSHADOW_FILE}" "account/detail=NA" "hash=${lHASH}" "hashtype=unknown")
+          write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
           ((lAUTH_ISSUES += 1))
           continue
         fi
         print_output "[+] Found shadow file ""${ORANGE}$(print_path "${lSHADOW_FILE}")${GREEN} with possible hash ${ORANGE}${lHASH}${GREEN} of hashtype: ${ORANGE}${lHTYPE}${NC}"
         write_csv_log "shadow hash" "${lSHADOW_FILE}" "NA" "${lHASH}" "${lHTYPE}"
+        lJSON_ARRAY_OUT=("EMBA module name=S50_authentication_check" "issue type=shadow hash" "file=${lSHADOW_FILE}" "account/detail=NA" "hash=${lHASH}" "hashtype=${lHTYPE}")
+        write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         ((lAUTH_ISSUES += 1))
       done
       lCHECK=1
@@ -141,6 +146,7 @@ user_zero() {
   local lAUTH_ISSUES=0
   local lPASSWD_FILE_PATHS_ARR=()
   local lPASSWD_FILE=""
+  local lJSON_ARRAY_OUT=()
   mapfile -t lPASSWD_FILE_PATHS_ARR < <(mod_path "/ETC_PATHS/passwd")
 
   for lPASSWD_FILE in "${lPASSWD_FILE_PATHS_ARR[@]}"; do
@@ -152,6 +158,8 @@ user_zero() {
         print_output "[+] Found administrator account/s with UID 0 in ""$(print_path "${lPASSWD_FILE}")"
         print_output "$(indent "$(orange "Administrator account: ${lFIND}")")"
         write_csv_log "UID 0 account" "${lPASSWD_FILE}" "${lFIND}" "NA" "NA"
+        lJSON_ARRAY_OUT=("EMBA module name=S50_authentication_check" "issue type=UID 0 account" "file=${lPASSWD_FILE}" "account/detail=${lFIND}" "hash=NA" "hashtype=NA")
+        write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         ((lAUTH_ISSUES += 1))
       else
         print_output "[-] Found no administrator account (root) with UID 0"
@@ -168,6 +176,7 @@ non_unique_acc() {
   print_output "[*] Searching non-unique accounts"
   local lCHECK=0
   local lAUTH_ISSUES=0
+  local lJSON_ARRAY_OUT=()
   local lPASSWD_FILE_PATHS_ARR=()
   local lPASSWD_FILE=""
 
@@ -184,6 +193,8 @@ non_unique_acc() {
         print_output "[+] Non-unique accounts found in ""$(print_path "${lPASSWD_FILE}")"
         print_output "$(indent "$(orange "${lFIND}")")"
         write_csv_log "non-unique account" "${lPASSWD_FILE}" "${lFIND}" "NA" "NA"
+        lJSON_ARRAY_OUT=("EMBA module name=S50_authentication_check" "issue type=non-unique account" "file=${lPASSWD_FILE}" "account/detail=${lFIND}" "hash=NA" "hashtype=NA")
+        write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         ((lAUTH_ISSUES += 1))
       fi
     fi

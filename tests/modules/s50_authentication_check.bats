@@ -17,6 +17,8 @@ load ../setup.bash
 sub_module_title() { :; }
 print_output() { :; }
 print_path() { printf '%s' "${1:-}"; }
+indent() { printf '%s' "${1:-}"; }
+orange() { printf '%s' "${1:-}"; }
 
 write_csv_log() {
   local lCSV_LINE=""
@@ -24,12 +26,21 @@ write_csv_log() {
   printf '%s\n' "${lCSV_LINE}" >>"${CSV_CAPTURE_FILE}"
 }
 
+write_json_module_log_entry() {
+  local lJSON_LINE=""
+  printf -v lJSON_LINE '%s;' "$@"
+  printf '%s\n' "${lJSON_LINE}" >>"${JSON_CAPTURE_FILE}"
+}
+
 setup() {
   setup_emba_test_env
+  # shellcheck source=helpers/helpers_emba_path.sh
+  source "${HELP_DIR}/helpers_emba_path.sh"
   # shellcheck source=modules/S50_authentication_check.sh
   source "${MOD_DIR}/S50_authentication_check.sh"
 
   export CSV_CAPTURE_FILE="${TMP_DIR}/s50_csv_capture.log"
+  export JSON_CAPTURE_FILE="${TMP_DIR}/s50_json_capture.log"
   mkdir -p "${LOG_DIR}/firmware/etc"
 }
 
@@ -58,5 +69,26 @@ EOF
   grep -F -x -q "shadow hash;${lSHADOW_FILE};NA;${lSHADOW_ENTRIES_ARR[1]};Blowfish;" "${CSV_CAPTURE_FILE}"
   grep -F -x -q "shadow hash;${lSHADOW_FILE};NA;${lSHADOW_ENTRIES_ARR[2]};SHA-512;" "${CSV_CAPTURE_FILE}"
   [ "$(wc -l <"${CSV_CAPTURE_FILE}")" -eq 3 ]
+  grep -F -x -q "EMBA module name=S50_authentication_check;issue type=shadow hash;file=${lSHADOW_FILE};account/detail=NA;hash=${lSHADOW_ENTRIES_ARR[0]};hashtype=yescrypt;" "${JSON_CAPTURE_FILE}"
+  grep -F -x -q "EMBA module name=S50_authentication_check;issue type=shadow hash;file=${lSHADOW_FILE};account/detail=NA;hash=${lSHADOW_ENTRIES_ARR[1]};hashtype=Blowfish;" "${JSON_CAPTURE_FILE}"
+  grep -F -x -q "EMBA module name=S50_authentication_check;issue type=shadow hash;file=${lSHADOW_FILE};account/detail=NA;hash=${lSHADOW_ENTRIES_ARR[2]};hashtype=SHA-512;" "${JSON_CAPTURE_FILE}"
+  [ "$(wc -l <"${JSON_CAPTURE_FILE}")" -eq 3 ]
   [ "$(cat "${TMP_DIR}/S50_AUTH_ISSUES.tmp")" -eq 3 ]
+}
+
+@test "user_zero reports UID 0 accounts in CSV and JSON" {
+  local lPASSWD_FILE="${LOG_DIR}/firmware/etc/passwd"
+  cat >"${lPASSWD_FILE}" <<'EOF'
+# nosemgrep
+root:x:0:0:root:/root:/bin/sh
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+backdoor:x:0:0::/:/bin/sh
+EOF
+  ETC_PATHS=("${LOG_DIR}/firmware/etc")
+  EXCLUDE_PATHS=()
+
+  user_zero
+
+  grep -F -x -q "UID 0 account;${lPASSWD_FILE};backdoor:0;NA;NA;" "${CSV_CAPTURE_FILE}"
+  grep -F -x -q "EMBA module name=S50_authentication_check;issue type=UID 0 account;file=${lPASSWD_FILE};account/detail=backdoor:0;hash=NA;hashtype=NA;" "${JSON_CAPTURE_FILE}"
 }

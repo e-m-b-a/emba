@@ -40,6 +40,12 @@ write_csv_log() {
   printf '%s\n' "${lCSV_LINE}" >>"${CSV_CAPTURE_FILE}"
 }
 
+write_json_module_log_entry() {
+  local lJSON_LINE=""
+  printf -v lJSON_LINE '%s;' "$@"
+  printf '%s\n' "${lJSON_LINE}" >>"${JSON_CAPTURE_FILE}"
+}
+
 config_find() {
   printf '%s\n' "${TEST_CERT_FILES_ARR[@]}"
 }
@@ -61,6 +67,7 @@ setup() {
   source "${MOD_DIR}/S60_cert_file_check.sh"
 
   export CSV_CAPTURE_FILE="${TMP_DIR}/s60_csv_capture.log"
+  export JSON_CAPTURE_FILE="${TMP_DIR}/s60_json_capture.log"
   TEST_CERT_FILES_ARR=()
 }
 
@@ -82,4 +89,7 @@ teardown() {
   [ "${LAST_MODULE_END_LOG_RESULT}" = "S60_cert_file_check:2" ]
   [ "$(csv_expired_state "${lCERT_LONG}")" = "no" ]
   [ "$(csv_expired_state "${lCERT_SHORT}")" = "expires within 2 years" ]
+  grep -q "EMBA module name=S60_cert_file_check;Certificate file=${lCERT_LONG};Certificate expire on=[0-9]*;Certificate expired=no;" "${JSON_CAPTURE_FILE}"
+  grep -q "EMBA module name=S60_cert_file_check;Certificate file=${lCERT_SHORT};Certificate expire on=[0-9]*;Certificate expired=expires within 2 years;" "${JSON_CAPTURE_FILE}"
+  [ "$(wc -l <"${JSON_CAPTURE_FILE}")" -eq 2 ]
 }

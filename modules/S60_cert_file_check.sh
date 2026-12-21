@@ -40,6 +40,7 @@ S60_cert_file_check() {
   local lSPECIFIC_CERT=""
   local lCERT_WARNING_CNT=0
   local lSIGNATURE=""
+  local lJSON_ARRAY_OUT=()
 
   if [[ "${lCERT_FILES_ARR[0]-}" == "C_N_F" ]]; then
     print_output "[!] Config not found"
@@ -102,19 +103,27 @@ S60_cert_file_check() {
             if [[ ${lCERT_DATE_} -lt ${lCURRENT_DATE} ]]; then
               print_output "  ${RED}${lCERT_DATE} - $(print_path "${lCERT_ENTRY}") ${lSIGNATURE} ${NC}" "" "${lSPECIFIC_CERT}"
               write_csv_log "${lCERT_ENTRY}" "${lCERT_DATE_}" "yes"
+              lJSON_ARRAY_OUT=("EMBA module name=S60_cert_file_check" "Certificate file=${lCERT_ENTRY}" "Certificate expire on=${lCERT_DATE_}" "Certificate expired=yes")
+              write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
               ((lCERT_OUT_CNT += 1))
             elif [[ ${lCERT_DATE_} -le ${lFUTURE_DATE} ]]; then
               print_output "  ${ORANGE}${lCERT_DATE} - $(print_path "${lCERT_ENTRY}") ${lSIGNATURE} ${NC}" "" "${lSPECIFIC_CERT}"
               write_csv_log "${lCERT_ENTRY}" "${lCERT_DATE_}" "expires within ${lEXPIRE_WATCH_DATE}"
+              lJSON_ARRAY_OUT=("EMBA module name=S60_cert_file_check" "Certificate file=${lCERT_ENTRY}" "Certificate expire on=${lCERT_DATE_}" "Certificate expired=expires within ${lEXPIRE_WATCH_DATE}")
+              write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
               ((lCERT_WARNING_CNT += 1))
             else
               print_output "  ${GREEN}${lCERT_DATE} - $(print_path "${lCERT_ENTRY}") ${lSIGNATURE} ${NC}" "" "${lSPECIFIC_CERT}"
               write_csv_log "${lCERT_ENTRY}" "${lCERT_DATE_}" "no"
+              lJSON_ARRAY_OUT=("EMBA module name=S60_cert_file_check" "Certificate file=${lCERT_ENTRY}" "Certificate expire on=${lCERT_DATE_}" "Certificate expired=no")
+              write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
             fi
           done
         else
           print_output "$(indent "$(orange "$(print_path "${lCERT_ENTRY}")")")"
           write_csv_log "${lCERT_ENTRY}" "unknown" "unknown"
+          lJSON_ARRAY_OUT=("EMBA module name=S60_cert_file_check" "Certificate file=${lCERT_ENTRY}" "Certificate expire on=unknown" "Certificate expired=unknown")
+          write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
         fi
       fi
     done
