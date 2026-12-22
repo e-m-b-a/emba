@@ -86,8 +86,13 @@ ufs_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-    write_csv_log "UFS filesystem extractor" "${lUFS_PATH_}" "${lEXTRACTION_DIR_}" "${#lFILES_UFS_ARR[@]}" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P19_bsd_ufs_mounter")
+    lLOG_ARRAY_OUT+=("Extractor module=UFS filesystem extractor")
+    lLOG_ARRAY_OUT+=("Original file=${lUFS_PATH_}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+    lLOG_ARRAY_OUT+=("file counter=${#lFILES_UFS_ARR[@]}")
+    lLOG_ARRAY_OUT+=("further details=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     umount "${lTMP_UFS_MOUNT}" 2>/dev/null || true
 
     detect_root_dir_helper "${lEXTRACTION_DIR_}"

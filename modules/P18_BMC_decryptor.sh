@@ -91,6 +91,11 @@ bmc_extractor() {
   wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
   detect_root_dir_helper "${lEXTRACTION_PATH}"
-  write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-  write_csv_log "BMC encrypted" "${lBMC_FILE_PATH_}" "${lEXTRACTION_PATH}" "${#lFILES_BMC_ARR[@]}" "NA"
+  local lLOG_ARRAY_OUT=("EMBA module name=P18_BMC_decryptor")
+  lLOG_ARRAY_OUT+=("Extractor module=BMC encrypted")
+  lLOG_ARRAY_OUT+=("Original file=${lBMC_FILE_PATH_}")
+  lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_PATH}")
+  lLOG_ARRAY_OUT+=("file counter=${#lFILES_BMC_ARR[@]}")
+  lLOG_ARRAY_OUT+=("further details=NA")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
 }
