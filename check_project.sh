@@ -138,7 +138,7 @@ import_installer() {
 
 import_emba_main() {
   MODULES=()
-  mapfile -t MODULES < <(find ./ -iname "emba" -o -iname "installer.sh" -o -iname "check_project.sh" 2>/dev/null)
+  mapfile -t MODULES < <(find ./ -iname "emba" -o -iname "installer.sh" -o -iname "installer-docker.sh" -o -iname "check_project.sh" 2>/dev/null)
   for LINE in "${MODULES[@]}"; do
     if (grep -q "shell script" < <(file "${LINE}")); then
       echo "${LINE}"

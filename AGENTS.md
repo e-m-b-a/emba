@@ -7,6 +7,7 @@ EMBA (Embedded Linux Analyzer) is a firmware security analysis and SBOM tool. It
 | Action | Command |
 |---|---|
 | Install deps | `sudo ./installer.sh -d` |
+| Docker image deps | `sudo ./installer-docker.sh -s` (invoked by the Dockerfile) |
 | Default scan | `sudo ./emba -l ~/log -f ~/firmware -p ./scan-profiles/default-scan.emba` |
 | SBOM scan | `sudo ./emba -l ~/log -f ~/firmware -p ./scan-profiles/default-sbom.emba` |
 | Emulation scan | `sudo ./emba -l ~/log -f ~/firmware -p ./scan-profiles/default-scan-emulation.emba` |
@@ -42,6 +43,7 @@ sudo ./emba -S -l ~/log -f ~/firmware -p ./scan-profiles/quick-scan.emba
   - `D*` — firmware diffing
 - `./helpers/` — imported helper libraries (`helpers_emba_*.sh`)
 - `./installer/` — per-component install scripts (`I*`, `IF*`, `IL*`, `IP*`)
+- `./installer.sh` / `./installer-docker.sh` — host installer and docker base image installer
 - `./config/` — configuration (profile triggers, CVEs, blacklists, version identifiers)
 - `./scan-profiles/` — `.emba` profile files that enable/disable modules
 - `./external/` — gitignored; prebuilt kernel images + tool binaries for emulation

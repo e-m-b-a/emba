@@ -1,6 +1,6 @@
 FROM kalilinux/kali-rolling
 
-COPY ./installer.sh /
+COPY ./installer-docker.sh /
 
 WORKDIR /
 
@@ -8,7 +8,7 @@ WORKDIR /
 RUN --mount=type=bind,target=/installer,source=./installer \
     apt-get update && \
     apt-get -y install wget kmod procps sudo dialog apt curl git && \
-    yes | /installer.sh -s -D && \
+    yes | /installer-docker.sh -s && \
     ulimit -c 0 && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /emba
