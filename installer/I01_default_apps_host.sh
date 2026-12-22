@@ -34,6 +34,11 @@ I01_default_apps_host() {
   print_tool_info "git" 1
   print_tool_info "net-tools" 1
   print_tool_info "curl" 1
+  if [[ "${RHEL_OS}" -eq 1 ]]; then
+    print_tool_info "gnupg2" 1 "gpgv"
+  else
+    print_tool_info "gpgv" 1
+  fi
   print_tool_info "file" 1
 
   # python3.10-request
