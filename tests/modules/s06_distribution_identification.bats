@@ -16,6 +16,8 @@ load ../setup.bash
 
 setup() {
   setup_emba_test_env
+  # shellcheck source=helpers/helpers_emba_print.sh
+  source "${HELP_DIR}/helpers_emba_print.sh"
   # shellcheck source=modules/S06_distribution_identification.sh
   source "${MOD_DIR}/S06_distribution_identification.sh"
 }
@@ -53,4 +55,27 @@ EOF
 
   lOUT="$(run_distri_identifier_pattern "grep -a ID=" "")"
   [ -z "${lOUT}" ]
+}
+
+@test "get_csv_rule_distri maps a QNX Neutrino release" {
+  local lOUT
+  lOUT="$(get_csv_rule_distri "QNX Neutrino 6.5.0-sp1")"
+
+  [ "${lOUT}" = ":qnx:neutrino_rtos:6.5.0-sp1" ]
+}
+
+@test "QNX distri_id.cfg entry extracts the release from an IFS binary" {
+  local lCONFIG=""
+  local lPATTERN=""
+  local lSED_COMMAND=""
+  local lOUT=""
+  lCONFIG="$(grep "^QNX;" "${CONFIG_DIR}/distri_id.cfg" | head -1)"
+  lPATTERN="$(cut -d ';' -f3 <<<"${lCONFIG}")"
+  lSED_COMMAND="$(cut -d ';' -f4 <<<"${lCONFIG}")"
+  printf 'nto-qnx6.5.0-sp1 target\n' >"${TMP_DIR}/libc.so"
+
+  lOUT="$(run_distri_identifier_pattern "${lPATTERN}" "${TMP_DIR}/libc.so")"
+  lOUT="$(normalize_distri_identifier "${lOUT}" "${lSED_COMMAND}")"
+
+  [ "${lOUT}" = "QNX Neutrino 6.5.0-sp1" ]
 }
