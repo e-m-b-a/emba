@@ -17,7 +17,11 @@
 load ../setup.bash
 
 sub_module_title() { :; }
-write_csv_log() { :; }
+write_csv_log() {
+  local lCSV_LINE=""
+  printf -v lCSV_LINE '%s;' "$@"
+  printf '%s\n' "${lCSV_LINE}" >>"${CSV_CAPTURE_FILE}"
+}
 write_json_module_log_entry() {
   local lJSON_LINE=""
   printf -v lJSON_LINE '%s;' "$@"
@@ -25,6 +29,7 @@ write_json_module_log_entry() {
 }
 print_path() { echo "${1}"; }
 indent() { echo "${1}"; }
+orange() { echo "${1}"; }
 print_output() { echo "${1}"; }
 
 setup() {
@@ -38,8 +43,11 @@ setup() {
   ETC_PATHS=("${FIRMWARE_PATH}/etc" "${FIRMWARE_PATH}/etc_ro")
   EXCLUDE_PATHS=()
   P99_CSV_LOG="${LOG_DIR}/p99.csv"
+  CSV_CAPTURE_FILE="${TMP_DIR}/s85_csv_capture.log"
   JSON_CAPTURE_FILE="${TMP_DIR}/s85_json_capture.log"
   SQUID_VUL_CNT=0
+  SSH_VUL_CNT=0
+  EXCL_FIND=()
   mkdir -p "${ETC_PATHS[@]}"
   touch "${P99_CSV_LOG}"
 }
@@ -64,4 +72,29 @@ teardown() {
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"[-] No squid configuration found."* ]]
   [ ! -s "${JSON_CAPTURE_FILE}" ]
+}
+
+@test "search_ssh_files reports authorized_keys when sshdcc is missing" {
+  local lAUTH_KEYS="${FIRMWARE_PATH}/root/.ssh/authorized_keys"
+  mkdir -p "$(dirname "${lAUTH_KEYS}")"
+  printf '%s\n' "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC0 test@emba" >"${lAUTH_KEYS}"
+  rm -f "${EXT_DIR}/sshdcc"
+
+  run search_ssh_files
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"backdoor detected:"*"${lAUTH_KEYS}"* ]]
+  grep -F -x -q "authorized_key backdoor;${lAUTH_KEYS};Possible Backdoor;" "${CSV_CAPTURE_FILE}"
+  grep -F -x -q "EMBA module name=S85_ssh_check;finding=authorized_key backdoor;file=${lAUTH_KEYS};detail=Possible Backdoor;" "${JSON_CAPTURE_FILE}"
+}
+
+@test "search_ssh_files still reports authorized_keys when sshdcc is present" {
+  local lAUTH_KEYS="${FIRMWARE_PATH}/etc/ssh/authorized_keys"
+  mkdir -p "$(dirname "${lAUTH_KEYS}")" "${EXT_DIR}"
+  printf '%s\n' "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC0 test@emba" >"${lAUTH_KEYS}"
+  printf '%s\n' "#!/bin/sh" >"${EXT_DIR}/sshdcc"
+
+  run search_ssh_files
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"backdoor detected:"*"${lAUTH_KEYS}"* ]]
+  grep -F -x -q "authorized_key backdoor;${lAUTH_KEYS};Possible Backdoor;" "${CSV_CAPTURE_FILE}"
 }

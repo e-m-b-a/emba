@@ -141,36 +141,35 @@ search_ssh_files() {
     for lSSH_FILE in "${lSSH_FILES_ARR[@]}"; do
       if [[ -f "${lSSH_FILE}" ]]; then
         print_output "$(indent "$(orange "$(print_path "${lSSH_FILE}")")")" "" "${lSSH_FILE}"
-        if [[ -f "${EXT_DIR}"/sshdcc ]]; then
+        # authorized_keys does not need sshdcc - report it even when that helper is missing
+        if [[ "$(basename "${lSSH_FILE}")" == *"authorized_key"* ]]; then
+          print_output "[+] Warning: Possible ${ORANGE}authorized_key${GREEN} backdoor detected: ${ORANGE}${lSSH_FILE}${NC}"
+          write_csv_log "authorized_key backdoor" "${lSSH_FILE}" "Possible Backdoor"
+          lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=authorized_key backdoor" "file=${lSSH_FILE}" "detail=Possible Backdoor")
+          write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
+          ((SSH_VUL_CNT += 1))
+        elif [[ -f "${EXT_DIR}"/sshdcc ]] && [[ "$(basename "${lSSH_FILE}")" == "sshd_config" ]]; then
           local lPRINTER=0
-          if [[ "$(basename "${lSSH_FILE}")" == "sshd_config" ]]; then
-            print_output "[*] Testing sshd configuration file with sshdcc"
-            readarray lSSHD_ISSUES_ARR < <("${EXT_DIR}"/sshdcc -ns -nc -f "${lSSH_FILE}" || true)
-            for lS_ISSUE in "${lSSHD_ISSUES_ARR[@]}"; do
-              if [[ "${lS_ISSUE}" == *RESULTS* || "${lPRINTER}" -eq 1 ]]; then
-                # print finding title as EMBA finding:
-                if [[ "${lS_ISSUE}" =~ ^\([0-9+]\)\ \[[A-Z]+\]\  ]]; then
-                  print_output "[+] ${lS_ISSUE}"
-                  write_csv_log "sshd config issue" "${lSSH_FILE}" "${lS_ISSUE//[[:space:]]/ }"
-                  lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=sshd config issue" "file=${lSSH_FILE}" "detail=${lS_ISSUE//[[:space:]]/ }")
-                  write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
-                  ((SSH_VUL_CNT += 1))
-                # print everything else (except RESULTS and done) as usual output
-                elif ! [[ "${lS_ISSUE}" == *RESULTS* || "${lS_ISSUE}" == *done* ]]; then
-                  print_output "[*] ${lS_ISSUE}"
-                  # with indent the output looks weird:
-                  # print_output "$(indent "$(orange "${lS_ISSUE}")")"
-                fi
-                lPRINTER=1
+          print_output "[*] Testing sshd configuration file with sshdcc"
+          readarray lSSHD_ISSUES_ARR < <("${EXT_DIR}"/sshdcc -ns -nc -f "${lSSH_FILE}" || true)
+          for lS_ISSUE in "${lSSHD_ISSUES_ARR[@]}"; do
+            if [[ "${lS_ISSUE}" == *RESULTS* || "${lPRINTER}" -eq 1 ]]; then
+              # print finding title as EMBA finding:
+              if [[ "${lS_ISSUE}" =~ ^\([0-9+]\)\ \[[A-Z]+\]\  ]]; then
+                print_output "[+] ${lS_ISSUE}"
+                write_csv_log "sshd config issue" "${lSSH_FILE}" "${lS_ISSUE//[[:space:]]/ }"
+                lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=sshd config issue" "file=${lSSH_FILE}" "detail=${lS_ISSUE//[[:space:]]/ }")
+                write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
+                ((SSH_VUL_CNT += 1))
+              # print everything else (except RESULTS and done) as usual output
+              elif ! [[ "${lS_ISSUE}" == *RESULTS* || "${lS_ISSUE}" == *done* ]]; then
+                print_output "[*] ${lS_ISSUE}"
+                # with indent the output looks weird:
+                # print_output "$(indent "$(orange "${lS_ISSUE}")")"
               fi
-            done
-          elif [[ "$(basename "${lSSH_FILE}")" == *"authorized_key"* ]]; then
-            print_output "[+] Warning: Possible ${ORANGE}authorized_key${GREEN} backdoor detected: ${ORANGE}${lSSH_FILE}${NC}"
-            write_csv_log "authorized_key backdoor" "${lSSH_FILE}" "Possible Backdoor"
-            lJSON_ARRAY_OUT=("EMBA module name=S85_ssh_check" "finding=authorized_key backdoor" "file=${lSSH_FILE}" "detail=Possible Backdoor")
-            write_json_module_log_entry "${lJSON_ARRAY_OUT[@]}"
-            ((SSH_VUL_CNT += 1))
-          fi
+              lPRINTER=1
+            fi
+          done
         fi
       fi
     done
