@@ -412,7 +412,7 @@ config_find() {
   local lFOUND_ENTRY=""
 
   if [[ -f "${1:-}" ]]; then
-    if [[ "$(wc -l "${1:-}" | cut -d \  -f1 2>/dev/null)" -gt 0 ]]; then
+    if [[ -s "${1:-}" ]]; then
       local lFIND_COMMAND_ARR=()
       local lFIND_O_ARR=()
       IFS=" " read -r -a lFIND_COMMAND_ARR <<<"$(sed 's/^/-o -iwholename /g' "${1:-}" | tr '\r\n' ' ' | sed 's/^-o//' 2>/dev/null)"
@@ -450,7 +450,7 @@ config_grep() {
   mapfile -t lGREP_FILE_ARR < <(mod_path "${2}")
 
   if [[ -f "${1:-}" ]]; then
-    if [[ "$(wc -l "${1:-}" | cut -d\  -f1 2>/dev/null)" -gt 0 ]]; then
+    if [[ -s "${1:-}" ]]; then
       local lGREP_COMMAND_ARR=()
       local lGREP_O_ARR=()
       local lG_LOC=""
@@ -467,7 +467,7 @@ config_grep() {
 
 config_grep_string() {
   if [[ -f "${1:-}" ]]; then
-    if [[ "$(wc -l "${1:-}" | cut -d\  -f1 2>/dev/null)" -gt 0 ]]; then
+    if [[ -s "${1:-}" ]]; then
       local lGREP_COMMAND_ARR=()
       local lGREP_O_ARR=()
       IFS=" " read -r -a lGREP_COMMAND_ARR <<<"$(sed 's/^/-e /g' "${1:-}" | tr '\r\n' ' ' | tr -d '\n' 2>/dev/null)"
