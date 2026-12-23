@@ -146,6 +146,52 @@ teardown() {
   [ "${output}" = "/etc/passwd" ]
 }
 
+@test "config_find reads a single-line config without trailing newline" {
+  local lCFG="${LOG_DIR}/find_one.cfg"
+  local lFW="${LOG_DIR}/firmware"
+  mkdir -p "${lFW}/root/.ssh"
+  printf '%s\n' "ssh-rsa test" >"${lFW}/root/.ssh/authorized_keys"
+  printf '*/authorized_keys' >"${lCFG}"
+  FIRMWARE_PATH="${lFW}"
+  EXCL_FIND=()
+
+  run config_find "${lCFG}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "${lFW}/root/.ssh/authorized_keys" ]
+}
+
+@test "config_grep reads a single-line config without trailing newline" {
+  local lCFG="${LOG_DIR}/grep_one.cfg"
+  local lSAMPLE="${LOG_DIR}/sample.txt"
+  printf '%s\n' "hello secret-token world" >"${lSAMPLE}"
+  printf 'secret-token' >"${lCFG}"
+  EXCLUDE_PATHS=()
+
+  run config_grep "${lCFG}" "${lSAMPLE}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"secret-token"* ]]
+}
+
+@test "config_grep_string reads a single-line config without trailing newline" {
+  local lCFG="${LOG_DIR}/grep_string_one.cfg"
+  printf 'root' >"${lCFG}"
+
+  run config_grep_string "${lCFG}" "root:x:0:0"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "root:x:0:0" ]
+}
+
+@test "config_find still ignores an empty config file" {
+  local lCFG="${LOG_DIR}/find_empty.cfg"
+  touch "${lCFG}"
+  FIRMWARE_PATH="${LOG_DIR}/firmware"
+  EXCL_FIND=()
+  mkdir -p "${FIRMWARE_PATH}"
+
+  result="$(config_find "${lCFG}")"
+  [ -z "${result}" ]
+}
+
 @test "mod_path produces no empty line when all paths are excluded" {
   local lPATHS_ARR=()
   ETC_PATHS=("/fw/etc")
