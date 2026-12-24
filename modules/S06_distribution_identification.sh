@@ -286,8 +286,9 @@ get_csv_rule_distri() {
   lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/(fedora)\ ([0-9]+).*/:\1project:\1:\2/')"
   # CentOS
   lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/centos\ linux\ ([0-9]+(\.[0-9]+)+?).*/:centos:centos:\1/')"
-  # Ubuntu
-  lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/(ubuntu)\ ([0-9]+\,[0-9]+).*/:\1_linux:\1:\2/')"
+  # Ubuntu - os-release/lsb-release use a dotted VERSION_ID such as 22.04
+  # keep the older comma form and store the version with a dot
+  lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/(ubuntu) ([0-9]+)[.,]([0-9]+)((\.[0-9]+)*).*/:\1_linux:\1:\2.\3\4/')"
   # OpenWRT KAMIKAZE r18* -> 8.09.2
   # see also: https://openwrt.org/about/history
   lVERSION_IDENTIFIER="$(safe_echo "${lVERSION_IDENTIFIER}" | sed -r 's/(openwrt)\ (kamikaze)\ r1[4-8][0-9][0-9][0-9].*/:\1:\2:8.09/')"

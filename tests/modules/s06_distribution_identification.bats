@@ -64,6 +64,33 @@ EOF
   [ "${lOUT}" = ":qnx:neutrino_rtos:6.5.0-sp1" ]
 }
 
+@test "get_csv_rule_distri maps a dotted Ubuntu VERSION_ID" {
+  local lOUT
+  # os-release and lsb-release use 22.04, not 22,04
+  lOUT="$(get_csv_rule_distri "ubuntu 22.04")"
+
+  [ "${lOUT}" = ":ubuntu_linux:ubuntu:22.04" ]
+}
+
+@test "os-release Ubuntu identification produces the Ubuntu CSV rule" {
+  local lCONFIG=""
+  local lPATTERN=""
+  local lSED_COMMAND=""
+  local lOUT=""
+  lCONFIG="$(grep "^os-release-Linux;" "${CONFIG_DIR}/distri_id.cfg" | head -1)"
+  lPATTERN="$(cut -d ';' -f3 <<<"${lCONFIG}")"
+  lSED_COMMAND="$(cut -d ';' -f4 <<<"${lCONFIG}")"
+  printf 'ID=ubuntu\nVERSION_ID="22.04"\n' >"${TMP_DIR}/os-release"
+
+  lOUT="$(run_distri_identifier_pattern "${lPATTERN}" "${TMP_DIR}/os-release")"
+  lOUT="${lOUT//$'\n'/ }"
+  lOUT="${lOUT//\"/}"
+  lOUT="$(normalize_distri_identifier "${lOUT}" "${lSED_COMMAND}")"
+  lOUT="$(get_csv_rule_distri "${lOUT}")"
+
+  [ "${lOUT}" = ":ubuntu_linux:ubuntu:22.04" ]
+}
+
 @test "QNX distri_id.cfg entry extracts the release from an IFS binary" {
   local lCONFIG=""
   local lPATTERN=""
