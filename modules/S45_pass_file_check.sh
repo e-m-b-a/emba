@@ -61,7 +61,8 @@ S45_pass_file_check() {
 
           local lPOSSIBLE_SHADOWS=""
           # lPOSSIBLE_SHADOWS=$(grep -hIE '^([^:]*:){8}[^:]*$' "${lLINE}" | grep -v ":x:" | grep -v ":\*:" | grep -v ":!:" 2> /dev/null)
-          lPOSSIBLE_SHADOWS=$(grep -hIE '^[a-zA-Z0-9]+:\$[0-9a-z]\$.*:[0-9]+:[0-9]+:[0-9]+([^:]*:){4}[^:]*' "${lLINE}" | grep -v ":x:" | grep -v ":\*:" | grep -v ":!:" 2>/dev/null || true)
+          # bcrypt hashes use a two-character id such as $2a$, $2b$ or $2y$
+          lPOSSIBLE_SHADOWS=$(grep -hIE '^[a-zA-Z0-9]+:\$[0-9a-z][a-z]?\$[^:]+:[0-9]+:[0-9]+:[0-9]+([^:]*:){4}[^:]*' "${lLINE}" | grep -v ":x:" | grep -v ":\*:" | grep -v ":!:" 2>/dev/null || true)
 
           local lROOT_ACCOUNTS=""
           # This test is based on the source code from LinEnum: https://github.com/rebootuser/LinEnum/blob/master/LinEnum.sh
