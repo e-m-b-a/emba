@@ -114,3 +114,34 @@ teardown() {
   [ "$(grep -c '<a id="uefifirmwareparseranalysis">UEFI firmware-parser analysis</a>' "${lHTML_FILE}")" -eq 3 ]
   [ "$(grep -o 'href="#uefifirmwareparseranalysis"' "${lHTML_FILE}" | wc -l)" -eq 1 ]
 }
+
+@test "generate_report_file keeps HTML-escaped URLs intact" {
+  print_debug() { :; }
+  wait_for_pid() { :; }
+  add_link_to_index() { :; }
+  disable_strict_mode() { :; }
+  enable_strict_mode() { :; }
+  export ABS_HTML_PATH="${LOG_DIR}/html-report"
+  export STRICT_MODE=0
+  local lREPORT_FILE="${LOG_DIR}/s50_authentication_check.txt"
+  local lHTML_FILE="${ABS_HTML_PATH}/s50_authentication_check.html"
+  local lPLAIN_URL="https://example.com/plain"
+  local lAT_URL="http://user@example.com/login"
+  mkdir -p "${ABS_HTML_PATH}/err"
+
+  printf '\n%s\n%s\n[*] see %s\n[*] contact %s\n' \
+    $'[\033[0;34m+\033[0m] \033[0;36m\033[1mCheck users\033[0m' \
+    $'\033[1m=================================================================\033[0m' \
+    "${lPLAIN_URL}" "${lAT_URL}" >"${lREPORT_FILE}"
+
+  cd "${INVOCATION_PATH}"
+  generate_report_file "${lREPORT_FILE}"
+
+  # escape_html_attribute encodes / as &#x2F; and @ as &commat;. Those values are
+  # inserted into sed replacements, so an unescaped & used to expand to the URL.
+  grep -Fq "href=\"$(escape_html_attribute "${lPLAIN_URL}")\"" "${lHTML_FILE}"
+  grep -Fq ">$(escape_html_attribute "${lPLAIN_URL}")</a>" "${lHTML_FILE}"
+  grep -Fq "href=\"$(escape_html_attribute "${lAT_URL}")\"" "${lHTML_FILE}"
+  grep -Fq ">$(escape_html_attribute "${lAT_URL}")</a>" "${lHTML_FILE}"
+  [ "$(grep -c -F "LINK#x2F;" "${lHTML_FILE}" || true)" -eq 0 ]
+}
