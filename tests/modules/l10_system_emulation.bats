@@ -38,6 +38,22 @@ teardown() {
   teardown_emba_test_env
 }
 
+setup_found_filesystem() {
+  FS_DIR="${LOG_DIR}/firmware/flash.jffs2_extract"
+  OUTSIDE="${LOG_DIR}/outside"
+  mkdir -p "${FS_DIR}" "${OUTSIDE}"
+  echo "from the firmware" >"${FS_DIR}/planted"
+  # cp --update=none needs coreutils 9.3
+  cp() {
+    local lARG=""
+    local -a lARGS_ARR=()
+    for lARG in "$@"; do
+      [[ "${lARG}" == "--update=none" ]] || lARGS_ARR+=("${lARG}")
+    done
+    command cp "${lARGS_ARR[@]}"
+  }
+}
+
 @test "handle_fs_mounts comments the mount line out and keeps everything else" {
   local lMOUNT="mount -t jffs2 /dev/mtdblock5 /usr/local"
   printf '%s\n' "#!/bin/sh" "mount -t proc proc /proc" "${lMOUNT}" "  ${lMOUNT}" "/sbin/start" >"${MNT_POINT}${INIT_FILE}"
@@ -65,6 +81,65 @@ teardown() {
     [ ! -e "${MARKER}" ]
     [ "$(<"${MNT_POINT}${INIT_FILE}")" == "  #${lPAYLOAD}" ]
   done
+}
+
+# copies the filesystem of the mount point $1 and checks that nothing was written outside of the emulation root
+assert_stays_inside() {
+  local lMOUNT="mount -t jffs2 /dev/mtdblock5 ${1}"
+  echo "${lMOUNT}" >"${MNT_POINT}${INIT_FILE}"
+  run handle_fs_mounts "${INIT_FILE}" "${lMOUNT}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"outside of the emulation root"* ]]
+  [ -z "$(ls -A "${OUTSIDE}")" ]
+}
+
+@test "handle_fs_mounts copies the found filesystem to the mount point" {
+  local lMOUNT_PT=""
+  local lMOUNT=""
+  setup_found_filesystem
+  mkdir -p "${MNT_POINT}/usr/local"
+  ln -s local "${MNT_POINT}/usr/inside"
+
+  for lMOUNT_PT in "/usr/local" "/usr/inside" "/usr/new/config" "/"; do
+    lMOUNT="mount -t jffs2 /dev/mtdblock5 ${lMOUNT_PT}"
+    echo "${lMOUNT}" >"${MNT_POINT}${INIT_FILE}"
+    # without a system directory in the found filesystem the target has to exist already
+    mkdir -p "${MNT_POINT}${lMOUNT_PT}"
+    run handle_fs_mounts "${INIT_FILE}" "${lMOUNT}"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"outside of the emulation root"* ]]
+    [ -f "${MNT_POINT}${lMOUNT_PT}/planted" ]
+    rm "${MNT_POINT}${lMOUNT_PT}/planted"
+  done
+}
+
+@test "handle_fs_mounts refuses a mount point outside of the emulation root" {
+  setup_found_filesystem
+  mkdir -p "${MNT_POINT}/usr"
+  ln -s "${OUTSIDE}" "${MNT_POINT}/usr/link"
+
+  assert_stays_inside "/../outside"
+  assert_stays_inside "/usr/../../outside"
+  assert_stays_inside "/usr/link"
+  assert_stays_inside "/usr/link/sub"
+}
+
+@test "handle_fs_mounts does not follow a system directory out of the emulation root" {
+  setup_found_filesystem
+  mkdir -p "${FS_DIR}/opt"
+  echo "from the firmware" >"${FS_DIR}/opt/planted"
+  ln -s "${OUTSIDE}" "${MNT_POINT}/opt"
+
+  assert_stays_inside "/data"
+  [ -f "${MNT_POINT}/data/planted" ]
+}
+
+@test "handle_fs_mounts does not follow a symlink that it has just copied" {
+  setup_found_filesystem
+  mkdir -p "${FS_DIR}/usr" "${MNT_POINT}/usr"
+  ln -s "${OUTSIDE}" "${FS_DIR}/usr/new"
+
+  assert_stays_inside "/usr/new"
 }
 
 @test "handle_fs_mounts takes special characters in a mount line literally" {
