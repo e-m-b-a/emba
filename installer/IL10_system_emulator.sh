@@ -24,7 +24,7 @@ IL10_system_emulator() {
     cd "${HOME_PATH}" || (echo "Could not install EMBA component system emulator" && exit 1)
 
     # UML_UTILITIES_URL="http://deb.debian.org/debian/pool/main/u/uml-utilities/uml-utilities_20070815.4-2.1_amd64.deb"
-    LIBFUSE_URL="http://deb.debian.org/debian/pool/main/f/fuse/libfuse2t64_2.9.9-9_amd64.deb"
+    LIBFUSE_URL="https://deb.debian.org/debian/pool/main/f/fuse/libfuse2t64_2.9.9-9_amd64.deb"
 
     print_tool_info "busybox-static" 1
     print_tool_info "bash-static" 1
@@ -86,7 +86,8 @@ IL10_system_emulator() {
       apt-get install "${INSTALL_APP_LIST[@]}" -y --no-install-recommends
 
       # download_file "uml-utilities.deb" "${UML_UTILITIES_URL}" "external/uml-utilities.deb"
-      download_file "libfuse2t64" "${LIBFUSE_URL}" "external/libfuse2t64.deb"
+      download_file "libfuse2t64" "${LIBFUSE_URL}" "external/libfuse2t64.deb" \
+        "e60474070e983693ac461af291b876c2304340f75a6b8379a3ba017e4848341e"
       dpkg -i "external/libfuse2t64.deb"
       # dpkg -i "external/uml-utilities.deb"
       rm -f "external/libfuse2t64.deb"

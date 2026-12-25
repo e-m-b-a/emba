@@ -236,13 +236,11 @@ print_file_info() {
   if [[ -n "${2:-}" ]]; then
     echo -e "Description: ""${2:-}"
   fi
-  # echo "$(wget "${3}" --spider --server-response -O -)"
-  CONTENT_LENGTH=$(wget "${3:-}" --no-check-certificate --spider --server-response --output-file=./.wget.log 2>&1 | sed -ne '/.ontent-.ength/{s/.*: //;p}' | sed '$!d' || true)
-  if [[ -n "${CONTENT_LENGTH}" ]]; then
-    FILE_SIZE=$(("${CONTENT_LENGTH}"))
-  else
-    # try grep from .wget.log
-    FILE_SIZE=$(("$(sed -ne '/.ontent-.ength/{s/.*: //;p}' ./.wget.log | sed '$!d')"))
+  # Size is informational. Some release hosts do not implement HEAD.
+  CONTENT_LENGTH=$(curl --disable --proto '=https' --proto-redir '=https' --fail --silent --location --head -- "${3:-}" |
+    awk 'tolower($1) == "content-length:" { sub(/\r$/, "", $2); size = $2 } END { print size }' || true)
+  if [[ "${CONTENT_LENGTH}" =~ ^[0-9]{1,18}$ ]]; then
+    FILE_SIZE=$((10#${CONTENT_LENGTH}))
   fi
 
   if ((FILE_SIZE > 1048576)); then
@@ -268,25 +266,43 @@ print_file_info() {
   else
     echo -e "${ORANGE}""${1:-}"" has already been downloaded.""${NC}"
   fi
-  if [[ -f "./.wget.log" ]]; then
-    rm -- "./.wget.log" || true
-  fi
 }
 
-# download_file a b c
+download_matches_digest() {
+  local lACTUAL=""
+  [[ -s "${1}" ]] || return 1
+  [[ -n "${2}" ]] || return 0
+  lACTUAL=$(sha256sum <"${1}") || return 1
+  [[ "${lACTUAL%% *}" == "${2}" ]]
+}
+
+# download_file a b c [d]
 # a = file name
 # b = file url
 # c = path on system
+# d = optional SHA-256 digest for new and cached files
 # WARNING: you need to do a print_file_info first!
 
 download_file() {
+  local lTEMP_FILE
+  if [[ -n "${4:-}" && -f "${3}" ]]; then
+    if ! download_matches_digest "${3}" "${4}"; then
+      echo "Cached download failed SHA-256 verification: ${3}" >&2
+      exit 1
+    fi
+  fi
   for D_FILE in "${DOWNLOAD_FILE_LIST[@]}"; do
     if [[ "${D_FILE}" == "${1:-}" ]]; then
       echo -e "\\n""${ORANGE}""${BOLD}""Downloading ""${1:-}""${NC}"
       if ! [[ -f "${3:-}" ]]; then
-        wget --no-check-certificate --output-file=./.wget.log "${2:-}" -O "${3:-}"
-        if [[ -f "./.wget.log" ]]; then
-          cat ./.wget.log
+        # Publish only complete downloads. Callers may run without errexit.
+        lTEMP_FILE=$(mktemp -- "${3}.part.XXXXXXXX") || exit 1
+        if ! curl --disable --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 --output "${lTEMP_FILE}" -- "${2}" ||
+          ! download_matches_digest "${lTEMP_FILE}" "${4:-}" ||
+          ! chmod 755 "${lTEMP_FILE}" || ! mv -fT -- "${lTEMP_FILE}" "${3}"; then
+          rm -f -- "${lTEMP_FILE}"
+          echo "Failed to download ${1}" >&2
+          exit 1
         fi
       else
         echo -e "${GREEN}""${1}"" is already downloaded - no further action performed.""${NC}"
@@ -295,9 +311,6 @@ download_file() {
   done
   if [[ -f "${3:-}" ]] && ! [[ -x "${3:-}" ]]; then
     chmod +x "${3:-}"
-  fi
-  if [[ -f "./.wget.log" ]]; then
-    rm -- "./.wget.log" || true
   fi
 }
 
