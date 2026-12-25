@@ -32,6 +32,12 @@ S26_kernel_vuln_verifier() {
   local lKERNEL_ARCH_PATH="${EXT_DIR}""/linux_kernel_sources"
   local lWAIT_PIDS_S26_ARR=()
 
+  if ! command -v gpgv >/dev/null; then
+    print_output "[-] S26 requires gpgv to verify kernel.org checksums. Skipping kernel verification."
+    module_end_log "${FUNCNAME[0]}" 0
+    return
+  fi
+
   if ! [[ -d "${lKERNEL_ARCH_PATH}" ]]; then
     print_output "[-] Missing directory for kernel sources ... exit module now"
     module_end_log "${FUNCNAME[0]}" 0
@@ -173,34 +179,25 @@ S26_kernel_vuln_verifier() {
       print_output "[-] No valid kernel architecture identified for kernel ${lK_VERSION}"
     fi
 
-    if [[ "${lK_VERSION}" == *".0" ]]; then
+    [[ "${lK_VERSION}" =~ ^[0-9]+(\.[0-9]+)+$ ]] || continue
+    if [[ "${lK_VERSION}" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
       lK_VERSION_KORG=${lK_VERSION%.0}
     else
       lK_VERSION_KORG="${lK_VERSION}"
     fi
-    # we need to wait for the downloaded linux kernel sources from the host
+    # The host publishes the signed manifest and archive atomically, one file at a time.
+    local lARCHIVE="${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz"
+    local lDIGEST=""
     local lWAIT_CNT=0
-    while ! [[ -f "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz" ]]; do
-      print_output "[*] Waiting for kernel sources ..." "no_log"
-      ((lWAIT_CNT += 1))
-      if [[ "${lWAIT_CNT}" -gt 60 ]] || [[ -f "${TMP_DIR}"/linux_download_failed ]]; then
-        print_output "[-] No valid kernel source file available ... check for further kernel versions"
+    until [[ -f "${lARCHIVE}.sha256sums.asc" && -f "${lARCHIVE}" ]] &&
+      lDIGEST=$(kernel_archive_digest "${lARCHIVE}.sha256sums.asc" "${lARCHIVE##*/}" 2>>"${LOG_FILE}") &&
+      kernel_archive_matches "${lARCHIVE}" "${lDIGEST}"; do
+      if [[ "${lWAIT_CNT}" -ge 60 || -f "${TMP_DIR}/${lARCHIVE##*/}.failed" ]]; then
+        print_output "[-] No verified kernel source file available for ${lK_VERSION_KORG}"
         continue 2
       fi
-      sleep 5
-    done
-
-    # now we have a file with the kernel sources ... we do not know if this file is complete.
-    # Probably it is just downloaded partly and we need to wait a bit longer
-    lWAIT_CNT=0
-    print_output "[*] Testing kernel sources ..." "no_log"
-    while ! gunzip -t "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz" 2>/dev/null; do
-      print_output "[*] Testing kernel sources ..." "no_log"
+      print_output "[*] Waiting for verified kernel sources ..." "no_log"
       ((lWAIT_CNT += 1))
-      if [[ "${lWAIT_CNT}" -gt 60 ]] || [[ -f "${TMP_DIR}"/linux_download_failed ]]; then
-        print_output "[-] No valid kernel source file available ... check for further kernel versions"
-        continue 2
-      fi
       sleep 5
     done
 
@@ -209,9 +206,9 @@ S26_kernel_vuln_verifier() {
 
     lKERNEL_DIR="${LOG_PATH_MODULE}/linux-${lK_VERSION_KORG}"
     [[ -d "${lKERNEL_DIR}" ]] && rm -rf -- "${lKERNEL_DIR:?lKERNEL_DIR is unset or empty}"
-    if ! [[ -d "${lKERNEL_DIR}" ]] && [[ "$(file "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz")" == *"gzip compressed data"* ]]; then
+    if ! [[ -d "${lKERNEL_DIR}" ]] && [[ "$(file "${lARCHIVE}")" == *"gzip compressed data"* ]]; then
       print_output "[*] Kernel version ${ORANGE}${lK_VERSION}${NC} extraction ... "
-      tar -xzf "${lKERNEL_ARCH_PATH}/linux-${lK_VERSION_KORG}.tar.gz" -C "${LOG_PATH_MODULE}"
+      tar -xzf "${lARCHIVE}" -C "${LOG_PATH_MODULE}"
     fi
 
     print_output "[*] Kernel version ${ORANGE}${lK_VERSION}${NC} CVE detection ... "

@@ -73,7 +73,7 @@ services:
         - ${FIRMWARE}/:/firmware:ro
         - ${LOG}/:/logs
         - ${EMBA}/:/emba:ro
-        - ${EMBA}/external/linux_kernel_sources/:/external/linux_kernel_sources
+        - ${EMBA}/external/linux_kernel_sources/:/external/linux_kernel_sources:ro
         - ${EMBA}/external/nvd-json-data-feeds/:/external/nvd-json-data-feeds:ro
         - /etc/localtime:/etc/localtime:ro
     environment:

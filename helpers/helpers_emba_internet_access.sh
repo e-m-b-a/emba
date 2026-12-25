@@ -19,7 +19,7 @@
 # a kernel config or at least kernel symbols we can use these details to verify the
 # vulnerabilities which we identified based on the kernel version
 kernel_downloader() {
-  local lKERNEL_ARCH_PATH="${EXT_DIR}"/linux_kernel_sources/
+  local lKERNEL_ARCH_PATH="${EXT_DIR}"/linux_kernel_sources
   local LOG_PATH_MODULE="${LOG_DIR}/s24_kernel_bin_identifier"
   local LOG_FILE="${LOG_PATH_MODULE}/kernel_downloader.log"
 
@@ -83,6 +83,7 @@ kernel_downloader() {
 
   for lK_VERSION in "${lK_VERSIONS_ARR[@]}"; do
     lK_VERSION=$(sanitize_shell_input "${lK_VERSION}")
+    [[ "${lK_VERSION}" =~ ^[0-9]+(\.[0-9]+)+$ ]] || continue
     print_output "[*] $(print_date) - Checking download of kernel version ${ORANGE}${lK_VERSION}${NC}"
     local lK_VER_DOWNLOAD_PATH=""
     local lK_VER_1st=""
@@ -108,56 +109,73 @@ kernel_downloader() {
     fi
 
     # prepare the download filename:
-    # if [[ "${lK_VERSION}" == *".0" ]]; then
-    if [[ "${lK_VERSION}" =~ ^[0-9]\.[0-9]+\.0$ ]]; then
+    if [[ "${lK_VERSION}" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
       # for download we need to modify versions like 3.1.0 to 3.1
       lK_VERSION=${lK_VERSION%.0}
     fi
 
     local lK_FILE="linux-${lK_VERSION}.tar.gz"
-    # local lDOWNLOAD_URL="https://mirrors.edge.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
-    local lDOWNLOAD_URL="https://cdn.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}/${lK_FILE}"
-
-    # we check if the sources archive is already available and is a valid tgz file:
-    if ! [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]] || ! gunzip -t "${lKERNEL_ARCH_PATH}/${lK_FILE}" >/dev/null 2>&1; then
-      print_output "[*] $(print_date) - Kernel download for version ${ORANGE}${lK_VERSION}${NC} from ${ORANGE}${lDOWNLOAD_URL}${NC}"
-
-      if ! [[ -d "${TMP_DIR}" ]]; then
-        mkdir -p -- "${TMP_DIR}"
-      fi
-
-      disable_strict_mode "${STRICT_MODE}" 0
-      wget -q -o "${TMP_DIR}"/wget.log --timeout=30 "${lDOWNLOAD_URL}" -O "${lKERNEL_ARCH_PATH}/${lK_FILE}"
-      local lD_RETURN="$?"
-      enable_strict_mode "${STRICT_MODE}" 0
-
-      if [[ -f "${TMP_DIR}"/wget.log ]]; then
-        tee -a "${LOG_FILE}" <"${TMP_DIR}"/wget.log || true
-        rm -- "${TMP_DIR}"/wget.log
-      fi
-      # if we have a non zero return something failed and we need to communicate this to the container modules (s26) which
-      # checks for the file "${TMP_DIR}"/linux_download_failed. If this file is available it stops waiting for the kernel
-      # sources
-      if [[ ${lD_RETURN} -ne 0 ]]; then
-        print_output "[-] $(print_date) - Kernel download for version ${ORANGE}${lK_VERSION}${NC} failed"
-
-        echo "failed" >"${TMP_DIR}"/linux_download_failed
-        if [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]]; then
-          rm -- "${lKERNEL_ARCH_PATH}/${lK_FILE}"
-        fi
-      fi
+    local lDOWNLOAD_URL="https://cdn.kernel.org/pub/linux/kernel/v${lK_VER_DOWNLOAD_PATH}"
+    local lARCHIVE="${lKERNEL_ARCH_PATH}/${lK_FILE}"
+    local lFAILURE="${TMP_DIR}/${lK_FILE}.failed"
+    mkdir -p -- "${TMP_DIR}"
+    rm -f -- "${lFAILURE}"
+    if prepare_kernel_archive "${lARCHIVE}" "${lDOWNLOAD_URL}" 2>>"${LOG_FILE}"; then
+      print_output "[*] $(print_date) - Verified kernel source for version ${ORANGE}${lK_VERSION}${NC}"
     else
-      print_output "[*] $(print_date) - Kernel sources of version ${ORANGE}${lK_VERSION}${NC} already available"
+      print_output "[-] $(print_date) - Kernel source download or verification failed for ${ORANGE}${lK_VERSION}${NC}"
+      echo "failed" >"${lFAILURE}"
     fi
-
-    if ! [[ -f "${lKERNEL_ARCH_PATH}/${lK_FILE}" ]]; then
-      print_output "[-] $(print_date) - Kernel sources not available ..."
-      continue
-    fi
-    if ! file "${lKERNEL_ARCH_PATH}/${lK_FILE}" | grep -q "gzip compressed data"; then
-      print_output "[-] $(print_date) - Kernel sources not available ..."
-      continue
-    fi
-    print_output "[*] $(print_date) - Kernel source for version ${ORANGE}${lK_VERSION}${NC} stored in ${ORANGE}${lKERNEL_ARCH_PATH}${NC}"
   done
 }
+
+# Pin the kernel.org checksum autosigner (B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1).
+# Only parse the signed text emitted by gpgv after it has returned success.
+kernel_archive_digest() {
+  local lMANIFEST="${1}"
+  local lFILE="${2}"
+  local lSIGNED_TEXT=""
+  local lDIGEST=""
+  lSIGNED_TEXT=$(gpgv --keyring "${CONFIG_DIR}/kernel-org-autosigner.gpg" --output - "${lMANIFEST}") || return 1
+  lDIGEST=$(awk -v file="${lFILE}" 'NF == 2 && $2 == file { print $1 }' <<<"${lSIGNED_TEXT}") || return 1
+  [[ "${lDIGEST}" =~ ^[a-f0-9]{64}$ ]] || return 1
+  echo "${lDIGEST}"
+}
+
+kernel_archive_matches() {
+  local lARCHIVE="${1}"
+  local lDIGEST="${2}"
+  local lACTUAL=""
+  [[ -f "${lARCHIVE}" && ! -L "${lARCHIVE}" ]] || return 1
+  lACTUAL=$(sha256sum <"${lARCHIVE}") || return 1
+  [[ "${lACTUAL%% *}" == "${lDIGEST}" ]]
+}
+
+prepare_kernel_archive() (
+  local lARCHIVE="${1}"
+  local lURL="${2}"
+  local lFILE="${lARCHIVE##*/}"
+  local lMANIFEST="${lARCHIVE}.sha256sums.asc"
+  local lDIGEST=""
+  local lSTAGE=""
+  if ! command -v gpgv >/dev/null; then
+    echo "Install gpgv on the host to verify kernel.org checksums." >&2
+    return 1
+  fi
+  [[ "${lFILE}" =~ ^linux-[0-9]+(\.[0-9]+)+\.tar\.gz$ ]] || return 1
+  lSTAGE=$(mktemp -d -- "${lARCHIVE}.part.XXXXXXXX") || return 1
+  trap 'rm -rf -- "${lSTAGE}"' EXIT
+
+  # Keep the signed manifest alongside the archive for offline scans.
+  if [[ ! -f "${lMANIFEST}" ]] || ! lDIGEST=$(kernel_archive_digest "${lMANIFEST}" "${lFILE}"); then
+    wget -q --timeout=30 -O "${lSTAGE}/sums" "${lURL}/sha256sums.asc" || return 1
+    lDIGEST=$(kernel_archive_digest "${lSTAGE}/sums" "${lFILE}") || return 1
+    mv -fT -- "${lSTAGE}/sums" "${lMANIFEST}" || return 1
+  fi
+  if kernel_archive_matches "${lARCHIVE}" "${lDIGEST}"; then
+    return 0
+  fi
+  wget -q --timeout=30 -O "${lSTAGE}/archive" "${lURL}/${lFILE}" || return 1
+  kernel_archive_matches "${lSTAGE}/archive" "${lDIGEST}" || return 1
+  mv -fT -- "${lSTAGE}/archive" "${lARCHIVE}"
+)
