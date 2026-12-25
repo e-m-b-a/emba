@@ -32,7 +32,9 @@ S20_shell_check() {
   local lS20_SEMGREP_ISSUES=0
   local lWAIT_PIDS_S20_ARR=()
 
-  mapfile -t lSH_SCRIPTS_ARR < <(grep "shell script, ASCII text executable" "${P99_CSV_LOG}" | cut -d ';' -f2 | sort -u || true)
+  # file(1) labels ash/dash/busybox scripts without the words "shell script",
+  # and UTF-8 scripts as Unicode/UTF-8 instead of ASCII.
+  mapfile -t lSH_SCRIPTS_ARR < <(grep -E '(shell|ash|dash|zsh|ksh|mksh|sh) script.*(ASCII|Unicode|UTF-8).*executable' "${P99_CSV_LOG}" | cut -d ';' -f2 | sort -u || true)
   write_csv_log "Script path" "Shell issues detected" "common linux file" "shellcheck/semgrep"
 
   if [[ "${SHELLCHECK}" -eq 1 ]]; then
