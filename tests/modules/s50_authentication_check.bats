@@ -92,3 +92,18 @@ EOF
   grep -F -x -q "UID 0 account;${lPASSWD_FILE};backdoor:0;NA;NA;" "${CSV_CAPTURE_FILE}"
   grep -F -x -q "EMBA module name=S50_authentication_check;issue type=UID 0 account;file=${lPASSWD_FILE};account/detail=backdoor:0;hash=NA;hashtype=NA;" "${JSON_CAPTURE_FILE}"
 }
+
+@test "search_pam_testing_libs finds pam_pwquality.so under firmware PAM directories" {
+  export FIRMWARE_PATH="${LOG_DIR}/firmware"
+  export EXCL_FIND=()
+  export S50_OUTPUT="${TMP_DIR}/s50_pam_output.txt"
+  mkdir -p "${FIRMWARE_PATH}/lib/security" "${FIRMWARE_PATH}/usr/lib/x86_64-linux-gnu/security"
+  touch "${FIRMWARE_PATH}/lib/security/pam_pwquality.so"
+  print_output() { printf '%s\n' "${1:-}" >>"${S50_OUTPUT}"; }
+
+  search_pam_testing_libs
+
+  grep -F -q "[+] Found pam_pwquality.so (password quality control PAM)" "${S50_OUTPUT}"
+  grep -F -q "[+] pam_pwquality.so found" "${S50_OUTPUT}"
+  grep -F -q "[-] pam_cracklib.so not found" "${S50_OUTPUT}"
+}
