@@ -17,6 +17,12 @@ teardown() {
   teardown_emba_test_env
 }
 
+@test "kernel downloader reports missing gpgv before staging a download" {
+  PATH="${TMP_DIR}" run prepare_kernel_archive "${TMP_DIR}/linux-6.1.tar.gz" https://example.invalid
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Install gpgv"* ]]
+}
+
 @test "kernel verification ignores plaintext emitted before signature failure" {
   gpgv() {
     printf '%064d  linux-6.1.tar.gz\n' 0

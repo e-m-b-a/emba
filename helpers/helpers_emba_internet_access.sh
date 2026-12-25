@@ -158,6 +158,10 @@ prepare_kernel_archive() (
   local lMANIFEST="${lARCHIVE}.sha256sums.asc"
   local lDIGEST=""
   local lSTAGE=""
+  if ! command -v gpgv >/dev/null; then
+    echo "Install gpgv on the host to verify kernel.org checksums." >&2
+    return 1
+  fi
   [[ "${lFILE}" =~ ^linux-[0-9]+(\.[0-9]+)+\.tar\.gz$ ]] || return 1
   lSTAGE=$(mktemp -d -- "${lARCHIVE}.part.XXXXXXXX") || return 1
   trap 'rm -rf -- "${lSTAGE}"' EXIT

@@ -32,6 +32,12 @@ S26_kernel_vuln_verifier() {
   local lKERNEL_ARCH_PATH="${EXT_DIR}""/linux_kernel_sources"
   local lWAIT_PIDS_S26_ARR=()
 
+  if ! command -v gpgv >/dev/null; then
+    print_output "[-] S26 requires gpgv to verify kernel.org checksums. Skipping kernel verification."
+    module_end_log "${FUNCNAME[0]}" 0
+    return
+  fi
+
   if ! [[ -d "${lKERNEL_ARCH_PATH}" ]]; then
     print_output "[-] Missing directory for kernel sources ... exit module now"
     module_end_log "${FUNCNAME[0]}" 0
