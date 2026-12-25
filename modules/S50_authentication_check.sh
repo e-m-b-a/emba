@@ -464,7 +464,9 @@ search_pam_testing_libs() {
   local lAUTH_ISSUES=0
   local lPATH_F=""
 
-  mapfile -t lFILE_PATH_ARR < <(mod_path_array "$(config_list "${CONFIG_DIR}""/pam_files.cfg" "")")
+  # pam_files.cfg holds glob patterns such as */lib/security.
+  # config_find expands those against FIRMWARE_PATH; config_list only returns the raw patterns.
+  readarray -t lFILE_PATH_ARR < <(config_find "${CONFIG_DIR}""/pam_files.cfg")
 
   if [[ "${lFILE_PATH_ARR[0]-}" == "C_N_F" ]]; then
     print_output "[!] Config not found"
@@ -472,7 +474,7 @@ search_pam_testing_libs() {
     local lFOUND=0
 
     for lPATH_F in "${lFILE_PATH_ARR[@]}"; do
-      local lFULL_PATH="${FIRMWARE_PATH}""/""${lPATH_F}"
+      local lFULL_PATH="${lPATH_F}"
 
       if [[ -f "${lFULL_PATH}""/pam_cracklib.so" ]]; then
         lFOUND_CRACKLIB=1
