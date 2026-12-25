@@ -1217,6 +1217,21 @@ umount_qemu_image() {
   enable_strict_mode "${STRICT_MODE}" 0
 }
 
+# A path from the firmware can leave the emulation root with ../ segments or with a symlink. The files that
+# are copied can bring such a symlink with them, so this has to be checked right before every copy.
+is_in_emulation_root() {
+  local lPATH="${1:-}"
+  local lROOT_DIR=""
+  local lTARGET_DIR=""
+
+  lROOT_DIR="$(realpath -m -- "${MNT_POINT}")"
+  lTARGET_DIR="$(realpath -m -- "${MNT_POINT}/${lPATH}")"
+  if [[ "${lTARGET_DIR}" != "${lROOT_DIR}" && "${lTARGET_DIR}" != "${lROOT_DIR}/"* ]]; then
+    print_output "[-] ${ORANGE}${lPATH}${NC} is outside of the emulation root ... skipping"
+    return 1
+  fi
+}
+
 handle_fs_mounts() {
   # WARNING: This code needs to be adjusted and tested
   # Currently it was created for the TP-Link camera set (at the end it was not working as expected!)
@@ -1243,7 +1258,8 @@ handle_fs_mounts() {
     print_output "[*] Found filesystem mount and analysing it: ${ORANGE}${lFS_MOUNT}${NC}"
     # as the original mount will not work, we need to remove it from the startup file:
     if [[ -f "${lINIT_FILE_PATH}" ]]; then
-      sed -i 's|'"${lFS_MOUNT}"'|\#'"${lFS_MOUNT}"'|g' "${lINIT_FILE_PATH}"
+      # the mount line comes from the firmware and has to stay plain text in the sed script
+      sed -i -E "s@$(escape_sed_pattern "${lFS_MOUNT}")@#$(escape_sed_replacement "${lFS_MOUNT}")@g" "${lINIT_FILE_PATH}"
     else
       print_error "[-] Init file ${lINIT_FILE_PATH} NOT available ... returning but this could result in further issues"
       return
@@ -1297,7 +1313,7 @@ handle_fs_mounts() {
       mapfile -t lNEWPATH_tmp_ARR < <(find "${lFS_FIND}" -path "*/${lL_PATH}" -type d | sed "s/\/${lL_PATH}\/*/\//g")
       mapfile -t lNEWPATH_test_ARR < <(find "${lFS_FIND}" -path "*/${lL_PATH}" -type d)
       lNEWPATH_ARR+=("${lNEWPATH_tmp_ARR[@]}")
-      if [[ -d "${MNT_POINT}"/"${lL_PATH}" ]]; then
+      if [[ -d "${MNT_POINT}"/"${lL_PATH}" ]] && is_in_emulation_root "${lL_PATH}"; then
         for lX_PATH in "${lNEWPATH_test_ARR[@]}"; do
           print_output "[*] Copy ${lX_PATH} to ${MNT_POINT}/${lL_PATH}/"
           cp -pR --update=none "${lX_PATH}"/* "${MNT_POINT}"/"${lL_PATH}"/
@@ -1314,6 +1330,9 @@ handle_fs_mounts() {
       print_output "[*] PATH found: ${lN_PATH}"
       find "${lN_PATH}" -xdev -ls || true
 
+      if ! is_in_emulation_root "${lMOUNT_PT}"; then
+        break
+      fi
       if ! [[ -d "${MNT_POINT}""${lMOUNT_PT}" ]]; then
         print_output "[*] Creating target directory ${MNT_POINT}${lMOUNT_PT}"
         mkdir -p -- "${MNT_POINT}""${lMOUNT_PT}"
@@ -1323,6 +1342,9 @@ handle_fs_mounts() {
       find "${MNT_POINT}""${lMOUNT_PT}" -xdev -ls || true
     done
 
+    if ! is_in_emulation_root "${lMOUNT_PT}"; then
+      continue
+    fi
     print_output "[*] Final copy of ${ORANGE}${lFS_FIND}${NC} to ${ORANGE}${MNT_POINT}${lMOUNT_PT}${NC} ..."
     cp -pR --update=none "${lFS_FIND}"/* "${MNT_POINT}""${lMOUNT_PT}" || true
     # find "$MNT_POINT""$lMOUNT_PT" -xdev -ls || true
