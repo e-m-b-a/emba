@@ -1243,7 +1243,8 @@ handle_fs_mounts() {
     print_output "[*] Found filesystem mount and analysing it: ${ORANGE}${lFS_MOUNT}${NC}"
     # as the original mount will not work, we need to remove it from the startup file:
     if [[ -f "${lINIT_FILE_PATH}" ]]; then
-      sed -i 's|'"${lFS_MOUNT}"'|\#'"${lFS_MOUNT}"'|g' "${lINIT_FILE_PATH}"
+      # the mount line comes from the firmware and has to stay plain text in the sed script
+      sed -i -E "s@$(escape_sed_pattern "${lFS_MOUNT}")@#$(escape_sed_replacement "${lFS_MOUNT}")@g" "${lINIT_FILE_PATH}"
     else
       print_error "[-] Init file ${lINIT_FILE_PATH} NOT available ... returning but this could result in further issues"
       return
