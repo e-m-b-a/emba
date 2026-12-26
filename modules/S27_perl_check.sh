@@ -83,22 +83,28 @@ s27_zarn_perl_checks() {
   local lPL_LOG_LINKED="" # 2nd stage log which is linked from the main log
 
   local lS27_SOURCE_DIR="${LOG_PATH_MODULE}/pl_sources"
+  local lPATH_HASH=""
+  local lLOG_ID=""
 
   lNAME=$(basename "${lPL_SCRIPT}" 2>/dev/null | sed -e 's/:/_/g')
+  # perl scripts with the same file name in different directories are analysed in parallel,
+  # so every script gets its own logs, sarif file and source copy
+  lPATH_HASH=$(printf '%s' "${lPL_SCRIPT}" | md5sum | cut -d ' ' -f1)
+  lLOG_ID="${lNAME}_${lPATH_HASH}"
   print_output "[*] Testing perl script ${ORANGE}${lPL_SCRIPT}${NC}" "no_log"
-  lPL_LOG="${LOG_PATH_MODULE}/zarn_${lNAME}.txt"
+  lPL_LOG="${LOG_PATH_MODULE}/zarn_${lLOG_ID}.txt"
   if [[ "${lPL_SCRIPT: -4}" == ".cgi" ]]; then
     if ! [[ -d "${TMP_DIR}"/s27 ]]; then
       mkdir -- "${TMP_DIR}"/s27
     fi
     # as zarn does not like cgi's, we need to temp rename these files now
-    cp "${lPL_SCRIPT}" "${TMP_DIR}"/s27/"${lNAME/.cgi/.pl}"
-    if [[ -f "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" ]]; then
-      perl "${EXT_DIR}"/zarn/zarn.pl -r "${EXT_DIR}"/zarn/rules/default.yml --source "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" --sarif "${LOG_PATH_MODULE}/zarn_${lNAME}.sarif" | tee -a "${lPL_LOG}" || print_error "[-] Analysis of ${lNAME} failed"
-      rm -- "${TMP_DIR}/s27/${lNAME/.cgi/.pl}" || true
+    cp "${lPL_SCRIPT}" "${TMP_DIR}"/s27/"${lLOG_ID/.cgi/.pl}"
+    if [[ -f "${TMP_DIR}/s27/${lLOG_ID/.cgi/.pl}" ]]; then
+      perl "${EXT_DIR}"/zarn/zarn.pl -r "${EXT_DIR}"/zarn/rules/default.yml --source "${TMP_DIR}/s27/${lLOG_ID/.cgi/.pl}" --sarif "${LOG_PATH_MODULE}/zarn_${lLOG_ID}.sarif" | tee -a "${lPL_LOG}" || print_error "[-] Analysis of ${lNAME} failed"
+      rm -- "${TMP_DIR}/s27/${lLOG_ID/.cgi/.pl}" || true
     fi
   else
-    perl "${EXT_DIR}"/zarn/zarn.pl -r "${EXT_DIR}"/zarn/rules/default.yml --source "${lPL_SCRIPT}" --sarif "${LOG_PATH_MODULE}/zarn_${lNAME}.sarif" | tee -a "${lPL_LOG}" || print_error "[-] Analysis of ${lNAME} failed"
+    perl "${EXT_DIR}"/zarn/zarn.pl -r "${EXT_DIR}"/zarn/rules/default.yml --source "${lPL_SCRIPT}" --sarif "${LOG_PATH_MODULE}/zarn_${lLOG_ID}.sarif" | tee -a "${lPL_LOG}" || print_error "[-] Analysis of ${lNAME} failed"
   fi
 
   ## reporting starts here
@@ -119,16 +125,16 @@ s27_zarn_perl_checks() {
       lCOMMON_FILES_FOUND=""
       lCFF="NA"
     fi
-    lPL_LOG_LINKED="${LOG_PATH_MODULE}/zarn_${lNAME}_details.txt"
+    lPL_LOG_LINKED="${LOG_PATH_MODULE}/zarn_${lLOG_ID}_details.txt"
     print_output "[+] Found ${RED}${lVULNS} possible issue(s)${GREEN} in perl script ${lCOMMON_FILES_FOUND}:${ORANGE} $(print_path "${lPL_SCRIPT}")" "" "${lPL_LOG_LINKED}"
     if [[ "${lVULNS}" -gt 20 ]]; then
       lGPT_PRIO=$((lGPT_PRIO + 1))
     fi
 
-    mapfile -t lZARN_SARIF_RESULTS_ARR < <(jq -rc '.runs[].results[]' "${LOG_PATH_MODULE}/zarn_${lNAME}.sarif")
+    mapfile -t lZARN_SARIF_RESULTS_ARR < <(jq -rc '.runs[].results[]' "${LOG_PATH_MODULE}/zarn_${lLOG_ID}.sarif")
 
     write_log "[+] Found ${ORANGE}${lVULNS} possible issue(s)${GREEN} in perl script ${lCOMMON_FILES_FOUND}:${ORANGE} $(print_path "${lPL_SCRIPT}")" "${lPL_LOG_LINKED}"
-    copy_and_link_file "${lPL_SCRIPT}" "${lS27_SOURCE_DIR}/${lNAME}.log" "${lPL_LOG_LINKED}"
+    copy_and_link_file "${lPL_SCRIPT}" "${lS27_SOURCE_DIR}/${lLOG_ID}.log" "${lPL_LOG_LINKED}"
     write_log "$(indent "$(orange "$(file "${lPL_SCRIPT}")")")" "${lPL_LOG_LINKED}"
     write_log "\n" "${lPL_LOG_LINKED}"
 
@@ -143,12 +149,12 @@ s27_zarn_perl_checks() {
       write_log "" "${lPL_LOG_LINKED}"
 
       # we need the original perl script to link to it and to highlight the affected lines of code
-      if ! [[ -f "${lS27_SOURCE_DIR}/${lNAME}.log" ]]; then
-        cp "${lPL_SCRIPT}" "${lS27_SOURCE_DIR}/${lNAME}.log" || print_error "[-] Copy of ${lPL_SCRIPT} to log directory failed"
+      if ! [[ -f "${lS27_SOURCE_DIR}/${lLOG_ID}.log" ]]; then
+        cp "${lPL_SCRIPT}" "${lS27_SOURCE_DIR}/${lLOG_ID}.log" || print_error "[-] Copy of ${lPL_SCRIPT} to log directory failed"
       fi
 
-      lCODE_LINE="$(strip_color_codes "$(sed -n "${lZARN_VULN_LINE}"p "${lS27_SOURCE_DIR}/${lNAME}.log" 2>/dev/null)")"
-      sed -i -r "${lZARN_VULN_LINE}s/.*/\x1b[32m&\x1b[0m/" "${lS27_SOURCE_DIR}/${lNAME}.log" || true
+      lCODE_LINE="$(strip_color_codes "$(sed -n "${lZARN_VULN_LINE}"p "${lS27_SOURCE_DIR}/${lLOG_ID}.log" 2>/dev/null)")"
+      sed -i -r "${lZARN_VULN_LINE}s/.*/\x1b[32m&\x1b[0m/" "${lS27_SOURCE_DIR}/${lLOG_ID}.log" || true
       write_log "$(indent "$(indent "${GREEN}${lZARN_VULN_LINE}${NC} - ${ORANGE}${lCODE_LINE}${NC}")")" "${lPL_LOG_LINKED}"
       write_log "\\n-----------------------------------------------------------------\\n" "${lPL_LOG_LINKED}"
     done
@@ -163,12 +169,12 @@ s27_zarn_perl_checks() {
         fi
       fi
       # "${GPT_INPUT_FILE_}" "${GPT_ANCHOR_}" "${GPT_PRIO_}" "${GPT_QUESTION_}" "${GPT_OUTPUT_FILE_}" "cost=$GPT_TOKENS_" "${GPT_RESPONSE_}"
-      write_csv_AI_tmp "${lS27_SOURCE_DIR}/${lNAME}.log" "${lAI_ANCHOR}" "${lGPT_PRIO}" "${GPT_QUESTION}" "${lPL_LOG}" "" ""
+      write_csv_AI_tmp "${lS27_SOURCE_DIR}/${lLOG_ID}.log" "${lAI_ANCHOR}" "${lGPT_PRIO}" "${GPT_QUESTION}" "${lPL_LOG}" "" ""
       # add ChatGPT link to output file
       printf '%s\n\n' "" >>"${lPL_LOG}"
       write_anchor_AI "${lAI_ANCHOR}" "${lPL_LOG}"
-      printf '%s\n\n' "" >>"${lS27_SOURCE_DIR}/${lNAME}.log"
-      write_anchor_AI "${lAI_ANCHOR}" "${lS27_SOURCE_DIR}/${lNAME}.log"
+      printf '%s\n\n' "" >>"${lS27_SOURCE_DIR}/${lLOG_ID}.log"
+      write_anchor_AI "${lAI_ANCHOR}" "${lS27_SOURCE_DIR}/${lLOG_ID}.log"
     fi
     echo "${lVULNS}" >>"${TMP_DIR}"/S27_VULNS.tmp
   fi
