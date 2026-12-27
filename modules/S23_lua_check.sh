@@ -62,11 +62,22 @@ S23_lua_check() {
   print_ln
   s23_luaseccheck
 
-  lS23_LUA_ISSUES=$(wc -l 2>/dev/null <"${S23_CSV_LOG}")
-  # remove the csv header:
-  [[ "${lS23_LUA_ISSUES}" -gt 0 ]] && ((lS23_LUA_ISSUES--))
-  # extract the not 0 results of the vulnerabilities
-  lS23_LUA_VULNS=$(cut -d ';' -f 3 "${S23_CSV_LOG}" 2>/dev/null | tail +2 | grep -v -c "^0$" || true)
+  # CSV columns: path; coding issues; security issues; common linux file
+  # count the findings, not just the files that have at least one finding
+  lS23_LUA_ISSUES=0
+  lS23_LUA_VULNS=0
+  if [[ -f "${S23_CSV_LOG}" ]]; then
+    local lCSV_ISSUES=""
+    local lCSV_VULNS=""
+    while IFS=';' read -r _ lCSV_ISSUES lCSV_VULNS _; do
+      if [[ "${lCSV_ISSUES}" =~ ^[0-9]+$ ]]; then
+        lS23_LUA_ISSUES=$((lS23_LUA_ISSUES + lCSV_ISSUES))
+      fi
+      if [[ "${lCSV_VULNS}" =~ ^[0-9]+$ ]]; then
+        lS23_LUA_VULNS=$((lS23_LUA_VULNS + lCSV_VULNS))
+      fi
+    done < <(tail -n +2 "${S23_CSV_LOG}")
+  fi
 
   if [[ "${lS23_LUA_VULNS}" -gt 0 || "${lS23_LUA_ISSUES}" -gt 0 ]]; then
     sub_module_title "LUA Security results overview"
