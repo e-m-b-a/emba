@@ -345,6 +345,10 @@ add_recommendations() {
 
   local lLIMIT=""
 
+  # iniscan pads the value and key columns with spaces, so trim them first
+  lVALUE="${lVALUE//[[:space:]]/}"
+  lKEY="${lKEY//[[:space:]]/}"
+
   if [[ ${lVALUE} == *"M"* ]]; then
     lLIMIT="${lVALUE//M/}"
   fi
