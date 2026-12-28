@@ -6135,6 +6135,7 @@ linux-6.18.67;06-Dec-2026
 linux-6.18.68;14-Dec-2026
 linux-6.18.69;19-Dec-2026
 linux-6.18.70;20-Dec-2026
+linux-6.18.71;23-Dec-2026
 linux-6.19;09-Feb-2026
 linux-6.19.1;16-Feb-2026
 linux-6.19.2;16-Feb-2026
@@ -6206,3 +6207,5 @@ linux-7.3.7;30-Nov-2026
 linux-7.3.8;06-Dec-2026
 linux-7.3.9;14-Dec-2026
 linux-7.3.10;19-Dec-2026
+linux-7.3.11;23-Dec-2026
+linux-7.4;21-Dec-2026
