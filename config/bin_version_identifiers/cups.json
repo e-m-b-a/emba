@@ -6,6 +6,9 @@
    "licenses": [
       "unknown"
    ],
+   "links": [
+      "https://openprinting.github.io/cups/"
+   ],
    "grep_commands": [
       "^cups\\ BJNP\\ backend\\ -\\ version\\ [0-9]\\.[0-9]$"
    ],
