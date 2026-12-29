@@ -114,3 +114,82 @@ teardown() {
   [ "$(grep -c '<a id="uefifirmwareparseranalysis">UEFI firmware-parser analysis</a>' "${lHTML_FILE}")" -eq 3 ]
   [ "$(grep -o 'href="#uefifirmwareparseranalysis"' "${lHTML_FILE}" | wc -l)" -eq 1 ]
 }
+
+@test "generate_report_file escapes @ from the log content" {
+  print_debug() { :; }
+  wait_for_pid() { :; }
+  export ABS_HTML_PATH="${LOG_DIR}/html-report"
+  local lREPORT_FILE="${LOG_DIR}/s50_authentication_check.txt"
+  local lHTML_FILE="${ABS_HTML_PATH}/s50_authentication_check.html"
+  mkdir -p "${ABS_HTML_PATH}"
+
+  printf '%s\n' "[*] contact root@localhost" >"${lREPORT_FILE}"
+
+  cd "${INVOCATION_PATH}"
+  generate_report_file "${lREPORT_FILE}"
+
+  grep -q -F 'contact root&commat;localhost' "${lHTML_FILE}"
+  [ "$(grep -c -F 'root@localhost' "${lHTML_FILE}")" -eq 0 ]
+}
+
+@test "generate_report_file links urls with special characters literally" {
+  print_debug() { :; }
+  wait_for_pid() { :; }
+  disable_strict_mode() { :; }
+  enable_strict_mode() { :; }
+  export ABS_HTML_PATH="${LOG_DIR}/html-report"
+  local lREPORT_FILE="${LOG_DIR}/s50_authentication_check.txt"
+  local lHTML_FILE="${ABS_HTML_PATH}/s50_authentication_check.html"
+  local lURL='http:&#x2F;&#x2F;user&commat;host&#x2F;a+b?x=1&amp;y=2'
+  mkdir -p "${ABS_HTML_PATH}"
+
+  printf '%s\n' "[*] see http://user@host/a+b?x=1&y=2 for details" >"${lREPORT_FILE}"
+
+  cd "${INVOCATION_PATH}"
+  generate_report_file "${lREPORT_FILE}"
+
+  grep -q -F "see <a href=\"${lURL}\" title=\"${lURL}\" target=\"_blank\" >${lURL}</a> for details" "${lHTML_FILE}"
+}
+
+# see https://github.com/e-m-b-a/emba/issues/2285
+@test "add_link_tags does not execute sed commands from the log content" {
+  print_debug() { :; }
+  wait_for_pid() { :; }
+  disable_strict_mode() { :; }
+  enable_strict_mode() { :; }
+  export ABS_HTML_PATH="${LOG_DIR}/html-report"
+  local lREPORT_FILE="${LOG_DIR}/s22_php_check.txt"
+  local lHTML_FILE="${ABS_HTML_PATH}/s22_php_check.html"
+  local lRAW_FILE="${TMP_DIR}/raw.html"
+  local lMARKER="${TMP_DIR}/marker"
+  mkdir -p "${ABS_HTML_PATH}/err"
+
+  # the urls can't include spaces -> we use a command without parameters
+  printf '#!/bin/sh\ntouch %s_url\n' "${lMARKER}" >"${TMP_DIR}/payload.sh"
+  chmod +x "${TMP_DIR}/payload.sh"
+
+  printf '%s\n' \
+    "[*] module reference" \
+    "[REF] s25#@;e touch ${lMARKER}_module;: " \
+    "@;e touch ${lMARKER}_external;#@" \
+    "[REF] http://x" \
+    "[*] http://a@b@;e${TMP_DIR}/payload.sh;#x" \
+    "[ANC] @;e touch ${lMARKER}_anchor;: " \
+    "[*] Exploit (Snyk: SNYK-@;e${TMP_DIR}/payload.sh;#x )" \
+    "[*] Exploit (PSS: 1/@;e${TMP_DIR}/payload.sh;#x.html )" >"${lREPORT_FILE}"
+
+  cd "${INVOCATION_PATH}"
+  generate_report_file "${lREPORT_FILE}"
+
+  [ -z "$(find "${TMP_DIR}" -name "marker*")" ]
+  grep -q -F 'href="./s25_kernel_check.html#anchor_' "${lHTML_FILE}"
+  [ "$(grep -c -F '@;e' "${lHTML_FILE}")" -eq 0 ]
+
+  # add_link_tags has to be safe on its own - without the @ escaping of generate_report_file
+  sed -e 's@^@<pre>@ ; s@$@</pre>@' "${lREPORT_FILE}" >"${lRAW_FILE}"
+  add_link_tags "${lRAW_FILE}" "s22_php_check.html"
+
+  [ -z "$(find "${TMP_DIR}" -name "marker*")" ]
+  # all links are inserted without a sed error
+  [ -z "$(find "${ABS_HTML_PATH}/err" -type f)" ]
+}
