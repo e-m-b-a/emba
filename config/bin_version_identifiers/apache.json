@@ -6,6 +6,9 @@
    "licenses": [
       "Apache-2.0"
    ],
+   "links": [
+      "https://httpd.apache.org/"
+   ],
    "grep_commands": [
       "^Server version: Apache/[0-9](\\.[0-9]+)+?"
    ],
