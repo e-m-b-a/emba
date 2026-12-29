@@ -78,6 +78,37 @@ EOF
   run ! grep -q 'CONFIG_NESTED' "${lSANITIZED_CONFIG}"
 }
 
+@test "sanitize_kernel_config removes backslash escaped shell injection constructs" {
+  local lTEST_CONFIG="${TMP_DIR}/test_config.cfg"
+  local lSANITIZED_CONFIG="${TMP_DIR}/sanitized_config.cfg"
+
+  cat >"${lTEST_CONFIG}" <<'EOF'
+CONFIG_ABC=value
+CONFIG_ESC_PAREN="$\(shell touch /tmp/x)"
+CONFIG_ESC_DOUBLE="$\\(shell touch /tmp/x)"
+CONFIG_ESC_BRACE="$\{HOME\}"
+CONFIG_ESC_BACKTICK="\`whoami\`"
+CONFIG_PLAIN_PAREN="$(shell touch /tmp/x)"
+CONFIG_PLAIN_BRACE="${HOME}"
+CONFIG_PLAIN_BACKTICK="`whoami`"
+CONFIG_BACKSLASH="console=ttyS0 root=\"/dev/sda1\" path\\name (test)"
+CONFIG_VALID=something
+EOF
+
+  # shellcheck source=helpers/helpers_emba_print.sh
+  source "${HELP_DIR}/helpers_emba_print.sh"
+  run sanitize_kernel_config "${lTEST_CONFIG}" "${lSANITIZED_CONFIG}"
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"Removed 7 lines with potential shell injection"* ]]
+
+  [ "$(wc -l <"${lSANITIZED_CONFIG}")" -eq 3 ]
+  grep -q "CONFIG_ABC=value" "${lSANITIZED_CONFIG}"
+  grep -q "CONFIG_VALID=something" "${lSANITIZED_CONFIG}"
+  grep -qF 'CONFIG_BACKSLASH="console=ttyS0 root=\"/dev/sda1\" path\\name (test)"' "${lSANITIZED_CONFIG}"
+  run ! grep -q 'CONFIG_ESC_' "${lSANITIZED_CONFIG}"
+  run ! grep -q 'CONFIG_PLAIN_' "${lSANITIZED_CONFIG}"
+}
+
 @test "L10 network identification sanitizes forged VLAN ID command injection in serial log" {
   # shellcheck source=helpers/helpers_emba_print.sh
   source "${HELP_DIR}/helpers_emba_print.sh"

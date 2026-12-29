@@ -1054,8 +1054,9 @@ sanitize_kernel_config() {
 
   # Remove lines containing dangerous shell constructs
   # Pattern matches: $(...), ${...}, `...`
+  # Kconfig drops backslashes from string values, so $\(...) and $\{...} are matched too
   # shellcheck disable=SC2016
-  grep -vE '\$\([^)]+\)|\$\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
+  grep -vE '\$\\*\([^)]+\)|\$\\*\{[^}]+\}|`[^`]+`' "${lINPUT_CONFIG}" >"${lOUTPUT_CONFIG}" 2>/dev/null
   local lGREP_EXIT=$?
   [[ ${lGREP_EXIT} -eq 0 || ${lGREP_EXIT} -eq 1 ]] || return 1
 
