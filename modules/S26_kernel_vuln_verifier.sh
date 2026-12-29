@@ -606,6 +606,13 @@ compile_kernel() {
   print_output "[*] Finished updating kernel config with the identified firmware configuration" "" "${LOG_PATH_MODULE}/kernel-compile-olddefconfig.log"
   print_ln
 
+  # olddefconfig rewrites .config with unescaped values - check again what make is going to read
+  if ! sanitize_kernel_config .config .config.sanitized || ! mv .config.sanitized .config; then
+    print_output "[-] Kernel config sanitization failed - skipping kernel compile dry run"
+    cd "${HOME_DIR}" || exit
+    return
+  fi
+
   print_output "[*] Starting kernel compile dry run ..."
   LANG=en make ARCH="${lKARCH}" target=all -Bndi | tee -a "${LOG_PATH_MODULE}"/kernel-compile.log
   print_ln
