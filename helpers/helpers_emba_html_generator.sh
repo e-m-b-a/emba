@@ -89,6 +89,17 @@ escape_html_attribute() {
   printf '%s' "${lINPUT}"
 }
 
+# the log content is already html escaped in the temporary report files - revert this before using
+# escape_html_attribute on it. Otherwise, the & of the entities gets escaped a second time
+unescape_html() {
+  local lINPUT="${1:-}"
+  lINPUT="${lINPUT//&lt;/<}"
+  lINPUT="${lINPUT//&gt;/>}"
+  lINPUT="${lINPUT//&commat;/@}"
+  lINPUT="${lINPUT//&amp;/\&}"
+  printf '%s' "${lINPUT}"
+}
+
 add_link_tags() {
   local lLINK_FILE="${1:-}"
   local lBACK_LINK="${2:-}"
@@ -156,16 +167,16 @@ add_link_tags() {
 
           if [[ -n "${lREF_ANCHOR}" ]]; then
             # lHTML_LINK="$(echo "${REFERENCE_LINK}" | sed -e "s@LINK@${DEPTH}/$(echo "${lBACK_LINK}" | cut -d"." -f1)/$(basename "${lREF_LINK%."${lREF_LINK##*.}"}").html""#anchor_${lREF_ANCHOR}@g" || true)"
-            lHTML_LINK="$(sed -e "s@LINK@${DEPTH}/${lBACK_LINK_NEW}""#anchor_${lREF_ANCHOR}@g" <<<"${REFERENCE_LINK}" || true)"
+            lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "${DEPTH}/${lBACK_LINK_NEW}#anchor_$(escape_html_attribute "${lREF_ANCHOR}")")@g" <<<"${REFERENCE_LINK}" || true)"
           else
-            lHTML_LINK="$(sed -e "s@LINK@${DEPTH}/${lBACK_LINK_NEW}@g" <<<"${REFERENCE_LINK}" || true)"
+            lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "${DEPTH}/${lBACK_LINK_NEW}")@g" <<<"${REFERENCE_LINK}" || true)"
           fi
           print_debug "[*] Generating ${lBACK_LINK_NEW} / lBACK_LINK_NEW: ${lBACK_LINK_NEW} / lREF_LINK: ${lREF_LINK} / DEPTH: ${DEPTH} / lHTML_LINK: ${lHTML_LINK}"
           lLINE_NUMBER_INFO_PREV="$((lREF_LINK_NUMBER - 1))"
           while [[ ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${P_START}${SPAN_END}${P_END}") || ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${BR}") ]]; do
             lLINE_NUMBER_INFO_PREV=$((lLINE_NUMBER_INFO_PREV - 1))
           done
-          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@^@'"${lHTML_LINK}"'@' "${lLINE_NUMBER_INFO_PREV}"'s@$@'"${LINK_END}"'@')
+          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@^@'"$(escape_sed_replacement "${lHTML_LINK}")"'@' "${lLINE_NUMBER_INFO_PREV}"'s@$@'"${LINK_END}"'@')
         elif [[ "${lREF_LINK: -5}" == ".json" || "${lREF_LINK: -6}" == ".proto" || "${lREF_LINK: -4}" == ".xml" || "${lREF_LINK: -5}" == ".spdx" || "${lREF_LINK: -5}" == ".html" ]]; then
           lLINE_NUMBER_INFO_PREV="$(grep -a -n -m 1 -E "\[REF\] ""${lREF_LINK}" "${lLINK_FILE}" | cut -d":" -f1 || true)"
 
@@ -185,9 +196,9 @@ add_link_tags() {
           fi
 
           lLINE_NUMBER_INFO_PREV="$((lREF_LINK_NUMBER - 1))"
-          lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK_NEW%%.*}/res/$(basename "${lREF_LINK}")@g" <<<"${REFERENCE_LINK}" || true)"
+          lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "./${lBACK_LINK_NEW%%.*}/res/$(escape_html_attribute "$(basename "${lREF_LINK}")")")@g" <<<"${REFERENCE_LINK}" || true)"
 
-          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@^@'"${lHTML_LINK}"'@' "${lLINE_NUMBER_INFO_PREV}"'s@$@'"${LINK_END}"'@')
+          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@^@'"$(escape_sed_replacement "${lHTML_LINK}")"'@' "${lLINE_NUMBER_INFO_PREV}"'s@$@'"${LINK_END}"'@')
         elif [[ "${lREF_LINK: -7}" == ".tar.gz" ]]; then
           local lRES_PATH=""
 
@@ -200,8 +211,8 @@ add_link_tags() {
           lRES_PATH="${ABS_HTML_PATH%/}/${lBACK_LINK_NEW%%.*}/res" # field 1
           if [[ ! -d "${lRES_PATH}" ]]; then mkdir -p -- "${lRES_PATH}" >/dev/null || true; fi
           cp "${lREF_LINK}" "${lRES_PATH}""/""$(basename "${lREF_LINK}")" || true
-          lHTML_LINK="$(sed -e "s@LINK@./${lBACK_LINK_NEW%%.*}/res/$(basename "${lREF_LINK}")@g" <<<"${LOCAL_LINK}" || true)""Download Qemu emulation archive.""${LINK_END}"
-          sed -i "s@Qemu emulation archive created in log directory.*$(basename "${lREF_LINK}").*@${lHTML_LINK}${P_END}@" "${lLINK_FILE}"
+          lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "./${lBACK_LINK_NEW%%.*}/res/$(escape_html_attribute "$(basename "${lREF_LINK}")")")@g" <<<"${LOCAL_LINK}" || true)""Download Qemu emulation archive.""${LINK_END}"
+          sed -i -E "s@Qemu emulation archive created in log directory.*$(escape_sed_pattern "$(basename "${lREF_LINK}")").*@$(escape_sed_replacement "${lHTML_LINK}")${P_END}@" "${lLINK_FILE}"
         elif [[ "${lREF_LINK: -4}" == ".png" || "${lREF_LINK: -4}" == ".svg" ]]; then
           lLINE_NUMBER_INFO_PREV="$(grep -a -n -m 1 -E "\[REF\] ""${lREF_LINK}" "${lLINK_FILE}" | cut -d":" -f1 || true)"
           cp "${lREF_LINK}" "${ABS_HTML_PATH%/}/${STYLE_PATH}""/""$(basename "${lREF_LINK}")" || true
@@ -212,8 +223,8 @@ add_link_tags() {
             DEPTH="."
           fi
           local lIMAGE_LINK="<img class=\"image\" src=\"${DEPTH}${STYLE_PATH}/PICTURE\">"
-          lHTML_LINK="$(sed -e 's@PICTURE@'"$(basename "${lREF_LINK}")"'@' <<<"${lIMAGE_LINK}" || true)"
-          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@$@'"${lHTML_LINK}"'@')
+          lHTML_LINK="$(sed -e 's@PICTURE@'"$(escape_sed_replacement "$(escape_html_attribute "$(basename "${lREF_LINK}")")")"'@' <<<"${lIMAGE_LINK}" || true)"
+          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@$@'"$(escape_sed_replacement "${lHTML_LINK}")"'@')
         fi
       elif [[ ("${lREF_LINK}" =~ ^(d|p|l|s|q|f){1}[0-9]{2,3}$) || ("${lREF_LINK}" =~ ^(d|p|l|s|q|f){1}[0-9]{2,3}\#.*$) ]]; then
         local lREF_ANCHOR=""
@@ -228,7 +239,7 @@ add_link_tags() {
           local lMODUL_ARR_LINK_E=""
           lMODUL_ARR_LINK_E="${lMODUL_ARR_LINK[0],,}"
           if [[ -n "${lREF_ANCHOR}" ]]; then
-            lHTML_LINK="$(sed -e "s@LINK@./$(basename "${lMODUL_ARR_LINK_E%.sh}").html\#anchor_${lREF_ANCHOR}@" <<<"${REFERENCE_MODUL_LINK}" || true)"
+            lHTML_LINK="$(sed -e "s@LINK@./$(basename "${lMODUL_ARR_LINK_E%.sh}").html\#anchor_$(escape_sed_replacement "$(escape_html_attribute "${lREF_ANCHOR}")")@" <<<"${REFERENCE_MODUL_LINK}" || true)"
           else
             lHTML_LINK="$(sed -e "s@LINK@./$(basename "${lMODUL_ARR_LINK_E%.sh}").html@" <<<"${REFERENCE_MODUL_LINK}" || true)"
           fi
@@ -236,15 +247,15 @@ add_link_tags() {
           while [[ "$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${P_START}${SPAN_END}${P_END}" ]]; do
             lLINE_NUMBER_INFO_PREV=$((lLINE_NUMBER_INFO_PREV - 1))
           done
-          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@^@'"${lHTML_LINK}"'@' "${lLINE_NUMBER_INFO_PREV}"'s@$@'"${LINK_END}"'@')
+          lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@^@'"$(escape_sed_replacement "${lHTML_LINK}")"'@' "${lLINE_NUMBER_INFO_PREV}"'s@$@'"${LINK_END}"'@')
         fi
       elif [[ "${lREF_LINK}" =~ ${lURL_REGEX} ]]; then
         lLINE_NUMBER_INFO_PREV="$((lREF_LINK_NUMBER - 1))"
         while [[ ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${P_START}${SPAN_END}${P_END}") || ("$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")" == "${BR}") ]]; do
           lLINE_NUMBER_INFO_PREV=$((lLINE_NUMBER_INFO_PREV - 1))
         done
-        lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lREF_LINK}")@" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
-        lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@.*@'"${lHTML_LINK}"'@')
+        lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "$(escape_html_attribute "$(unescape_html "${lREF_LINK}")")")@g" <<<"${REFERENCE_MODUL_EXT_LINK}")""$(sed "${lLINE_NUMBER_INFO_PREV}""q;d" "${lLINK_FILE}")""${LINK_END}"
+        lLINK_COMMAND_ARR+=("${lLINE_NUMBER_INFO_PREV}"'s@.*@'"$(escape_sed_replacement "${lHTML_LINK}")"'@')
       else
         lLINE_NUMBER_INFO_PREV="$(grep -a -n -E "\[REF\] ""${lREF_LINK}" "${lLINK_FILE}" | cut -d":" -f1 || true)"
       fi
@@ -258,14 +269,16 @@ add_link_tags() {
       local lWEB_LINK=""
       local lWEB_LINK_LINE_NUM=""
       local lWEB_LINK_URL=""
+      local lWEB_LINK_HTML=""
       readarray -t lWEB_LINKS < <(grep -a -n -o -E '(\b(https?|ftp|file):\/\/) ?[-A-Za-z0-9+&@#\/%?=~_|!:,.;]+[-A-Za-z0-9+&@#\/%=~a_|]' "${lLINK_FILE}" | uniq || true)
       for lWEB_LINK in "${lWEB_LINKS[@]}"; do
         lWEB_LINK_LINE_NUM="${lWEB_LINK%%:*}" # field 1
         lWEB_LINK_URL="${lWEB_LINK#*:}"       # field 2-
         lWEB_LINK_URL="${lWEB_LINK_URL%\\}"
         if [[ -n "${lWEB_LINK}" ]]; then
-          lHTML_LINK="$(sed -e "s@LINK@$(escape_html_attribute "${lWEB_LINK_URL}")@g" <<<"${LINK}")""$(escape_html_attribute "${lWEB_LINK_URL}")""${LINK_END}" || true
-          lLINK_COMMAND_ARR+=("${lWEB_LINK_LINE_NUM}"'s@'"${lWEB_LINK_URL}"'@'"${lHTML_LINK}"'@')
+          lWEB_LINK_HTML="$(escape_html_attribute "$(unescape_html "${lWEB_LINK_URL}")")"
+          lHTML_LINK="$(sed -e "s@LINK@$(escape_sed_replacement "${lWEB_LINK_HTML}")@g" <<<"${LINK}")""${lWEB_LINK_HTML}""${LINK_END}" || true
+          lLINK_COMMAND_ARR+=("${lWEB_LINK_LINE_NUM}"'s@'"$(escape_sed_pattern "${lWEB_LINK_URL}")"'@'"$(escape_sed_replacement "${lHTML_LINK}")"'@')
         fi
       done
     fi
@@ -292,7 +305,7 @@ add_link_tags() {
         lANC="$(sed "${lANC_NUMBER}""q;d" "${lLINK_FILE}" | cut -c12- | cut -d'<' -f1 || true)"
         lANC_HTML="$(escape_html_attribute "${lANC}")"
         lANC_LINE="$(sed -e "s@ANCHOR@anchor_$(escape_sed_replacement "${lANC_HTML}")@g" <<<"${ANCHOR}" || true)""${LINK_END}"
-        lLINK_COMMAND_ARR+=("${lANC_NUMBER}"'s@$@'"${lANC_LINE}"'@')
+        lLINK_COMMAND_ARR+=("${lANC_NUMBER}"'s@$@'"$(escape_sed_replacement "${lANC_LINE}")"'@')
       done
     fi
 
@@ -359,14 +372,16 @@ add_link_tags() {
       local lSNYK_ID_STRING=""
       local lSNYK_KEY_STRING_ARR=()
       local lSNYK_KEY_ELEM=""
+      local lSNYK_KEY_HTML=""
       readarray -t lSNYK_KEY_F < <(grep -a -n -o -E "Snyk: .*" "${lLINK_FILE}" | sed 's/Snyk: //' | uniq || true)
       for lSNYK_KEY in "${lSNYK_KEY_F[@]}"; do
         lSNYK_ID_LINE="${lSNYK_KEY%%:*}"  # field 1
         lSNYK_ID_STRING="${lSNYK_KEY#*:}" # field 2-
         readarray -t lSNYK_KEY_STRING_ARR < <(echo "${lSNYK_ID_STRING}" | tr " " "\n" | grep "SNYK-" | uniq || true)
         for lSNYK_KEY_ELEM in "${lSNYK_KEY_STRING_ARR[@]}"; do
-          lHTML_LINK="$(echo "${SNYK_LINK}" | sed -e "s@LINKNAME@${lSNYK_KEY_ELEM}@g" | sed -e "s@LINK@${lSNYK_KEY_ELEM}@g")""$(escape_html_attribute "${lSNYK_KEY_ELEM}")""${LINK_END}"
-          lLINK_COMMAND_ARR+=("${lSNYK_ID_LINE}"'s@'"${lSNYK_KEY_ELEM}"'@'"${lHTML_LINK}"'@')
+          lSNYK_KEY_HTML="$(escape_html_attribute "$(unescape_html "${lSNYK_KEY_ELEM}")")"
+          lHTML_LINK="$(echo "${SNYK_LINK}" | sed -e "s@LINKNAME@$(escape_sed_replacement "${lSNYK_KEY_HTML}")@g" | sed -e "s@LINK@$(escape_sed_replacement "${lSNYK_KEY_HTML}")@g")""${lSNYK_KEY_HTML}""${LINK_END}"
+          lLINK_COMMAND_ARR+=("${lSNYK_ID_LINE}"'s@'"$(escape_sed_pattern "${lSNYK_KEY_ELEM}")"'@'"$(escape_sed_replacement "${lHTML_LINK}")"'@')
         done
       done
     fi
@@ -378,6 +393,7 @@ add_link_tags() {
       local lPSS_ID_STRING=""
       local lPSS_KEY_STRING_ARR=()
       local lPSS_KEY_NAME=""
+      local lPSS_KEY_HTML=""
       readarray -t lPSS_KEY_F < <(grep -a -n -o -E "PSS: .*" "${lLINK_FILE}" | sed 's/PSS: //' | uniq || true)
       for lPSS_KEY in "${lPSS_KEY_F[@]}"; do
         lPSS_ID_LINE="${lPSS_KEY%%:*}"  # field 1
@@ -385,8 +401,9 @@ add_link_tags() {
         readarray -t lPSS_KEY_STRING_ARR < <(echo "${lPSS_ID_STRING}" | tr " " "\n" | grep -E "[0-9]+/.*\.html" | uniq || true)
         for lPSS_KEY_NAME in "${lPSS_KEY_STRING_ARR[@]}"; do
           # lPSS_KEY_NAME="$(echo "${PSS_KEY_ELEM}" | tr "/" "_")"
-          lHTML_LINK="$(echo "${PSS_LINK}" | sed -e "s@LINKNAME@${lPSS_KEY_NAME}@g" | sed -e "s@LINK@${lPSS_KEY_NAME}@g")""$(escape_html_attribute "${lPSS_KEY_NAME}")""${LINK_END}"
-          lLINK_COMMAND_ARR+=("${lPSS_ID_LINE}"'s@'"${lPSS_KEY_NAME}"'@'"${lHTML_LINK}"'@')
+          lPSS_KEY_HTML="$(escape_html_attribute "$(unescape_html "${lPSS_KEY_NAME}")")"
+          lHTML_LINK="$(echo "${PSS_LINK}" | sed -e "s@LINKNAME@$(escape_sed_replacement "${lPSS_KEY_HTML}")@g" | sed -e "s@LINK@$(escape_sed_replacement "${lPSS_KEY_HTML}")@g")""${lPSS_KEY_HTML}""${LINK_END}"
+          lLINK_COMMAND_ARR+=("${lPSS_ID_LINE}"'s@'"$(escape_sed_pattern "${lPSS_KEY_NAME}")"'@'"$(escape_sed_replacement "${lHTML_LINK}")"'@')
         done
       done
     fi
@@ -464,7 +481,7 @@ add_link_tags() {
         done
         if [[ -n "${lLIC_URL}" ]]; then
           lHTML_LINK="$(sed -e "s@LINK@${lLIC_URL}@g" <<<"${LICENSE_LINK}")""$(escape_html_attribute "${lLICENSE_STRING:1}")""${LINK_END}"
-          lLINK_COMMAND_ARR+=("${lLICENSE_LINE_NUM}"'s@'"${lLICENSE_STRING:1}"'@'"${lHTML_LINK}"'@')
+          lLINK_COMMAND_ARR+=("${lLICENSE_LINE_NUM}"'s@'"$(escape_sed_pattern "${lLICENSE_STRING:1}")"'@'"$(escape_sed_replacement "${lHTML_LINK}")"'@')
         fi
       done
     fi
@@ -478,18 +495,19 @@ add_link_tags() {
       local lLINE=""
       local lSED_ERROR=""
       disable_strict_mode "${STRICT_MODE}" 0
+      # -E is needed as escape_sed_pattern escapes for extended regular expressions
       for ((X = 0; X < ${#lLINK_COMMAND_ARR[@]}; X++)); do
         lLOCAL_ARR+=("${lLINK_COMMAND_ARR[${X}]}")
         lINSERT_ARR+=('-e' "${lLINK_COMMAND_ARR[${X}]}")
         if [[ (($((X % lINSERT_SIZE)) -eq 0) && ${X} -ne 0) || ($((${#lLINK_COMMAND_ARR[@]} - 1)) -eq ${X}) ]]; then
-          lSED_ERROR="$(sed -i "${lINSERT_ARR[@]}" "${lLINK_FILE}" 2>&1 >/dev/null)"
+          lSED_ERROR="$(sed -i -E "${lINSERT_ARR[@]}" "${lLINK_FILE}" 2>&1 >/dev/null)"
           if [[ -n "${lSED_ERROR}" ]]; then
             printf "ERROR:\nInsertion of Chunk failed:\n%s\n\nError message:\n%s\n" "${lINSERT_ARR[@]}" "${lSED_ERROR}" >>"${ABS_HTML_PATH%/}/${ERR_PATH}/web_report_error_$(basename "${lLINK_FILE}").txt"
             lSED_ERROR=""
             printf "SINGLE_INSERTION:\n" >>"${ABS_HTML_PATH%/}/${ERR_PATH}/web_report_error_$(basename "${lLINK_FILE}").txt"
             for lLINE in "${lLOCAL_ARR[@]}"; do
               printf "%s\n" "${lLINE}" >>"${ABS_HTML_PATH%/}/${ERR_PATH}/web_report_error_$(basename "${lLINK_FILE}").txt"
-              lSED_ERROR=$(sed -i "${lLINE}" "${lLINK_FILE}" 2>&1 >/dev/null)
+              lSED_ERROR=$(sed -i -E "${lLINE}" "${lLINK_FILE}" 2>&1 >/dev/null)
               if [[ -n "${lSED_ERROR}" ]]; then
                 printf "ERROR:\nInsertion of single link failed:\n%s\n" "${lSED_ERROR}" >>"${ABS_HTML_PATH%/}/${ERR_PATH}/web_report_error_$(basename "${lLINK_FILE}").txt"
               fi
@@ -644,6 +662,7 @@ generate_report_file() {
   local lMODUL_NAME=""
   local lSUBMODUL_NAMES_ARR=()
   local lSUBMODUL_NAME=""
+  local lSUBMODUL_TITLE=""
   local lLINE_NUMBER_REP_NAV=""
   local lSUB_NAV_LINK=""
   local lA_SUBMODUL_NAME=""
@@ -669,7 +688,7 @@ generate_report_file() {
 
     print_debug "Copy original txt ${lREPORT_FILE} to html ${lTMP_FILE}" "no_log"
     cp "${lREPORT_FILE}" "${lTMP_FILE}" || true
-    sed -i -e 's@&@\&amp;@g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_FILE}"
+    sed -i -e 's@&@\&amp;@g ; s/@/\&commat;/g ; s@<@\&lt;@g ; s@>@\&gt;@g' "${lTMP_FILE}"
     # remove Statistics entries
     sed -i '\@\[\*\]\ Statistics@d' "${lTMP_FILE}"
 
@@ -698,12 +717,14 @@ generate_report_file() {
       for lSUBMODUL_NAME in "${lSUBMODUL_NAMES_ARR[@]}"; do
         if [[ -n "${lSUBMODUL_NAME}" ]]; then
           lSUBMODUL_NAME="$(strip_color_tags "${lSUBMODUL_NAME}" | cut -d" " -f 2-)"
-          lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_NAME}" | sed -e 's/@/__AT_SIGN__/' | sed -e "s@[^a-zA-Z0-9_]@@g" | sed -e 's/__AT_SIGN__/\&commat;/g' | tr "[:upper:]" "[:lower:]")"
-          lLINE="$(sed -e "s@ANCHOR@$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lSUBMODUL_NAME}")""${LINK_END}"
+          # lSUBMODUL_NAME has to match the escaped content of lTMP_FILE, lSUBMODUL_TITLE is the original title
+          lSUBMODUL_TITLE="$(unescape_html "${lSUBMODUL_NAME}")"
+          lA_SUBMODUL_NAME="$(echo "${lSUBMODUL_TITLE}" | sed -e 's/@/__AT_SIGN__/' | sed -e "s@[^a-zA-Z0-9_]@@g" | sed -e 's/__AT_SIGN__/\&commat;/g' | tr "[:upper:]" "[:lower:]")"
+          lLINE="$(sed -e "s@ANCHOR@$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${TITLE_ANCHOR}")""$(escape_html_attribute "${lSUBMODUL_TITLE}")""${LINK_END}"
           sed -i -E "s@$(escape_sed_pattern "${lSUBMODUL_NAME}")@$(escape_sed_replacement "${lLINE}")@" "${lTMP_FILE}" || true
           # Add anchor to file
           lSUB_NAV_LINK="$(sed -e "s@LINK@#$(escape_sed_replacement "${lA_SUBMODUL_NAME}")@g" <<<"${SUBMODUL_LINK}")"
-          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"$(escape_sed_replacement "${lSUB_NAV_LINK}")""$(escape_sed_replacement "$(escape_html_attribute "${lSUBMODUL_NAME}")")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
+          sed -i "${lLINE_NUMBER_REP_NAV}"'s@$@'"$(escape_sed_replacement "${lSUB_NAV_LINK}")""$(escape_sed_replacement "$(escape_html_attribute "${lSUBMODUL_TITLE}")")""${LINK_END}"'@' "${ABS_HTML_PATH}""/""${lHTML_FILE}"
         fi
       done
     fi
