@@ -2250,6 +2250,95 @@ setup_network_emulation() {
   write_network_config_to_filesystem "${IMAGE_NAME}" "${lETH_INT}" "${lNETWORK_MODE}" "${lNETWORK_DEVICE}" "${lIP_ADDRESS}"
 }
 
+recover_missing_files_emulation() {
+  local lMNT_POINT="${1:-}"
+  local lROOT_DIR=""
+  local lFILE_PATH_MISSING=""
+  local lFILENAME_MISSING=""
+  local lDIR_NAME_MISSING=""
+  local lFOUND_MISSING=""
+  local lTARGET_DIR=""
+  local lTARGET_FILE=""
+  local lRESOLVED_TARGET_FILE=""
+
+  if ! [[ -v MISSING_FILES[@] ]]; then
+    return
+  fi
+
+  lROOT_DIR=$(realpath -m -- "${lMNT_POINT}" 2>/dev/null || true)
+  if [[ -z "${lROOT_DIR}" || ! -d "${lROOT_DIR}" ]]; then
+    print_output "[-] Cannot resolve emulation root ${ORANGE}${lMNT_POINT}${NC} - skipping missing file recovery"
+    return
+  fi
+
+  mapfile -t MISSING_FILES < <(printf "%s\n" "${MISSING_FILES[@]}" | sort -u)
+
+  for lFILE_PATH_MISSING in "${MISSING_FILES[@]}"; do
+    lFILE_PATH_MISSING="$(sanitize_shell_input "${lFILE_PATH_MISSING}")"
+    if [[ -z "${lFILE_PATH_MISSING}" ]]; then
+      print_output "[-] Ignoring empty missing area"
+      continue
+    fi
+    # the path comes from the emulated firmware: refuse traversal components
+    if [[ "/${lFILE_PATH_MISSING}/" == *"/../"* ]]; then
+      print_output "[-] Ignoring missing area with traversal components: ${ORANGE}${lFILE_PATH_MISSING}${NC}"
+      continue
+    fi
+    print_output "[*] Checking for missing area ${ORANGE}${lFILE_PATH_MISSING}${NC} in filesystem ..."
+    [[ "${lFILE_PATH_MISSING}" == *"firmadyne"* ]] && continue
+    [[ "${lFILE_PATH_MISSING}" == *"/proc/"* ]] && continue
+    [[ "${lFILE_PATH_MISSING}" == *"/sys/"* ]] && continue
+    [[ "${lFILE_PATH_MISSING}" == *"/dev/"* ]] && continue
+    [[ "${lFILE_PATH_MISSING}" == *"reboot"* ]] && continue
+    # ugly false positive cleanup
+    [[ "${lFILE_PATH_MISSING}" == *"EMBA_"* ]] && continue
+
+    lFILENAME_MISSING=$(basename -- "${lFILE_PATH_MISSING}")
+    if [[ -z "${lFILENAME_MISSING}" || "${lFILENAME_MISSING}" == "." || "${lFILENAME_MISSING}" == ".." || "${lFILENAME_MISSING}" == *"/"* ]]; then
+      print_output "[-] Ignoring invalid missing area: ${ORANGE}${lFILE_PATH_MISSING}${NC}"
+      continue
+    fi
+    # ensure the found path is nothing with a '*' in it:
+    [[ "${lFILENAME_MISSING}" =~ \* ]] && continue
+
+    lDIR_NAME_MISSING=$(dirname -- "${lFILE_PATH_MISSING}")
+    # resolve symlinks and non-existent tail components before creating/copying;
+    # filesystem changes after this validation remain a residual TOCTOU risk
+    lTARGET_DIR=$(realpath -m -- "${lROOT_DIR}/${lDIR_NAME_MISSING#/}" 2>/dev/null || true)
+    if [[ -z "${lTARGET_DIR}" ]]; then
+      print_output "[-] Ignoring missing area which could not be resolved: ${ORANGE}${lFILE_PATH_MISSING}${NC}"
+      continue
+    fi
+    # path boundary check: root itself or any child below root/
+    if [[ "${lTARGET_DIR}" != "${lROOT_DIR}" && "${lTARGET_DIR}" != "${lROOT_DIR%/}/"* ]]; then
+      print_output "[-] Ignoring missing area outside of the emulation root: ${ORANGE}${lFILE_PATH_MISSING}${NC}"
+      continue
+    fi
+
+    lTARGET_FILE="${lTARGET_DIR}/${lFILENAME_MISSING}"
+    lRESOLVED_TARGET_FILE=$(realpath -m -- "${lTARGET_FILE}" 2>/dev/null || true)
+    if [[ -z "${lRESOLVED_TARGET_FILE}" ]]; then
+      print_output "[-] Ignoring missing file which could not be resolved: ${ORANGE}${lFILE_PATH_MISSING}${NC}"
+      continue
+    fi
+    if [[ "${lRESOLVED_TARGET_FILE}" != "${lROOT_DIR}" && "${lRESOLVED_TARGET_FILE}" != "${lROOT_DIR%/}/"* ]]; then
+      print_output "[-] Ignoring missing file outside of the emulation root: ${ORANGE}${lFILE_PATH_MISSING}${NC}"
+      continue
+    fi
+
+    print_output "[*] Found missing area ${ORANGE}${lFILE_PATH_MISSING}${NC} in filesystem ... trying to fix this now"
+    if ! [[ -d "${lTARGET_DIR}" ]]; then
+      print_output "[*] Create missing directory ${ORANGE}${lTARGET_DIR}${NC} in filesystem ... trying to fix this now"
+      mkdir -p -- "${lTARGET_DIR}" 2>/dev/null || true
+    fi
+    lFOUND_MISSING=$(find "${lROOT_DIR}" -type f -name "${lFILENAME_MISSING}" | head -1 || true)
+    if [[ -n "${lFOUND_MISSING}" && -f "${lFOUND_MISSING}" ]] && ! [[ -f "${lTARGET_FILE}" ]]; then
+      print_output "[*] Recover missing file ${ORANGE}${lFILENAME_MISSING}${NC} in filesystem (${ORANGE}${lTARGET_FILE}${NC}) ... trying to fix this now"
+      cp --update=none -- "${lFOUND_MISSING}" "${lTARGET_DIR}/" || true
+    fi
+  done
+}
+
 write_network_config_to_filesystem() {
   local lIMAGE_NAME="${1:-}"
   local lETH_INT="${2:-}"
@@ -2258,10 +2347,6 @@ write_network_config_to_filesystem() {
   local lIP_ADDRESS="${5:-}"
 
   local lDEVICE="NA"
-  local lFILE_PATH_MISSING=""
-  local lFILENAME_MISSING=""
-  local lDIR_NAME_MISSING=""
-  local lFOUND_MISSING=""
 
   # mount filesystem again for network config:
   print_output "[*] Identify Qemu Image device for ${ORANGE}${LOG_PATH_MODULE}/${lIMAGE_NAME}${NC}"
@@ -2289,38 +2374,7 @@ write_network_config_to_filesystem() {
     set_network_config "${lIP_ADDRESS}" "${lNETWORK_MODE}" "${lNETWORK_DEVICE}" "${lETH_INT}"
 
     # if there were missing files found -> we try to fix this now
-    if [[ -v MISSING_FILES[@] ]]; then
-      mapfile -t MISSING_FILES < <(printf "%s\n" "${MISSING_FILES[@]}" | sort -u)
-
-      for lFILE_PATH_MISSING in "${MISSING_FILES[@]}"; do
-        lFILE_PATH_MISSING="$(sanitize_shell_input "${lFILE_PATH_MISSING}")"
-        [[ -z "${lFILE_PATH_MISSING}" ]] && continue
-        [[ "${lFILE_PATH_MISSING}" == *".."* ]] && continue
-        print_output "[*] Checking for missing area ${ORANGE}${lFILE_PATH_MISSING}${NC} in filesystem ..."
-        [[ "${lFILE_PATH_MISSING}" == *"firmadyne"* ]] && continue
-        [[ "${lFILE_PATH_MISSING}" == *"/proc/"* ]] && continue
-        [[ "${lFILE_PATH_MISSING}" == *"/sys/"* ]] && continue
-        [[ "${lFILE_PATH_MISSING}" == *"/dev/"* ]] && continue
-        [[ "${lFILE_PATH_MISSING}" == *"reboot"* ]] && continue
-        # ugly false positive cleanup
-        [[ "${lFILE_PATH_MISSING}" == *"EMBA_"* ]] && continue
-
-        lFILENAME_MISSING=$(basename "${lFILE_PATH_MISSING}")
-        # ensure the found path is nothing with a '*' in it:
-        [[ "${lFILENAME_MISSING}" =~ \* ]] && continue
-        print_output "[*] Found missing area ${ORANGE}${lFILE_PATH_MISSING}${NC} in filesystem ... trying to fix this now"
-        lDIR_NAME_MISSING=$(dirname "${lFILE_PATH_MISSING}")
-        if ! [[ -d "${MNT_POINT}/${lDIR_NAME_MISSING#/}" ]]; then
-          print_output "[*] Create missing directory ${ORANGE}/${lDIR_NAME_MISSING#/}${NC} in filesystem ... trying to fix this now"
-          mkdir -p -- "${MNT_POINT}/${lDIR_NAME_MISSING#/}" 2>/dev/null || true
-        fi
-        lFOUND_MISSING=$(find "${MNT_POINT}" -type f -name "${lFILENAME_MISSING}" | head -1 || true)
-        if [[ -f ${lFOUND_MISSING} ]] && ! [[ -f "${MNT_POINT}/${lDIR_NAME_MISSING#/}/${lFILENAME_MISSING}" ]]; then
-          print_output "[*] Recover missing file ${ORANGE}${lFILENAME_MISSING}${NC} in filesystem (${ORANGE}${MNT_POINT}/${lDIR_NAME_MISSING#/}/${lFILENAME_MISSING}${NC}) ... trying to fix this now"
-          cp --update=none "${lFOUND_MISSING}" "${MNT_POINT}/${lDIR_NAME_MISSING#/}"/ || true
-        fi
-      done
-    fi
+    recover_missing_files_emulation "${MNT_POINT}"
 
     # as we have the filesytem mounted right before the final run we can link libnvram now
     link_libnvram_so "${MNT_POINT}" "dbg"
