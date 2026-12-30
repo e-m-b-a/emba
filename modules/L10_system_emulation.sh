@@ -2257,6 +2257,7 @@ recover_missing_files_emulation() {
   local lFILENAME_MISSING=""
   local lDIR_NAME_MISSING=""
   local lFOUND_MISSING=""
+  local lRESOLVED_FOUND_MISSING=""
   local lTARGET_DIR=""
   local lTARGET_FILE=""
   local lRESOLVED_TARGET_FILE=""
@@ -2331,8 +2332,20 @@ recover_missing_files_emulation() {
       print_output "[*] Create missing directory ${ORANGE}${lTARGET_DIR}${NC} in filesystem ... trying to fix this now"
       mkdir -p -- "${lTARGET_DIR}" 2>/dev/null || true
     fi
-    lFOUND_MISSING=$(find "${lROOT_DIR}" -type f -name "${lFILENAME_MISSING}" | head -1 || true)
+    lFOUND_MISSING=""
+    while IFS= read -r -d '' lFOUND_MISSING; do
+      break
+    done < <(find "${lROOT_DIR}" -type f -name "${lFILENAME_MISSING}" -print0 2>/dev/null || true)
     if [[ -n "${lFOUND_MISSING}" && -f "${lFOUND_MISSING}" ]] && ! [[ -f "${lTARGET_FILE}" ]]; then
+      lRESOLVED_FOUND_MISSING=$(realpath -m -- "${lFOUND_MISSING}" 2>/dev/null || true)
+      if [[ -z "${lRESOLVED_FOUND_MISSING}" ]]; then
+        print_output "[-] Ignoring recovered source which could not be resolved: ${ORANGE}${lFOUND_MISSING}${NC}"
+        continue
+      fi
+      if [[ "${lRESOLVED_FOUND_MISSING}" != "${lROOT_DIR}" && "${lRESOLVED_FOUND_MISSING}" != "${lROOT_DIR%/}/"* ]]; then
+        print_output "[-] Ignoring recovered source outside of the emulation root: ${ORANGE}${lFOUND_MISSING}${NC}"
+        continue
+      fi
       print_output "[*] Recover missing file ${ORANGE}${lFILENAME_MISSING}${NC} in filesystem (${ORANGE}${lTARGET_FILE}${NC}) ... trying to fix this now"
       cp --update=none -- "${lFOUND_MISSING}" "${lTARGET_DIR}/" || true
     fi
