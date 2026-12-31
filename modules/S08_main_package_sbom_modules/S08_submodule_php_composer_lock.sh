@@ -112,25 +112,28 @@ php_composer_lock_threader() {
   local lAPP_ARCH="NA"
   local lAPP_MAINT="NA"
   local lAPP_VENDOR="NA"
+  local lAPP_PRODUCT=""
 
   lAPP_NAME=$(jq -r .name <<<"${lCOMPOSER_LCK_ENTRY}")
   lAPP_VERS=$(jq -r .version <<<"${lCOMPOSER_LCK_ENTRY}")
   lAPP_DESC=$(jq -r .description <<<"${lCOMPOSER_LCK_ENTRY}")
   lAPP_DEPS=$(jq -r .require <<<"${lCOMPOSER_LCK_ENTRY}")
 
-  lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
+  # composer names are always vendor/product
+  lAPP_NAME=$(clean_package_name "${lAPP_NAME}")
   # version outcome from compose is mostly v1.2.3 -> 1.2.3
   lAPP_VERS=$(clean_package_details "${lAPP_VERS#v}")
   [[ -z "${lAPP_NAME}" ]] && return
 
-  lAPP_VENDOR="${lAPP_NAME}"
-  lCPE_IDENTIFIER=$(build_cpe_identifier ":${lAPP_VENDOR}:${lAPP_NAME}:${lAPP_VERS}")
+  lAPP_VENDOR="${lAPP_NAME%%/*}"
+  lAPP_PRODUCT="${lAPP_NAME#*/}"
+  lCPE_IDENTIFIER=$(build_cpe_identifier ":${lAPP_VENDOR}:${lAPP_PRODUCT}:${lAPP_VERS}")
 
   if [[ -z "${lOS_IDENTIFIED}" ]]; then
     lOS_IDENTIFIED="generic"
   fi
-  lPURL_IDENTIFIER=$(build_purl_identifier "${lOS_IDENTIFIED:-NA}" "php_composer" "${lAPP_NAME:-NA}" "${lAPP_VERS:-NA}" "${lAPP_ARCH:-NA}")
-  local lSTRIPPED_VERSION="::${lAPP_NAME}:${lAPP_VERS:-NA}"
+  lPURL_IDENTIFIER=$(build_purl_identifier "${lOS_IDENTIFIED:-NA}" "composer" "${lAPP_NAME:-NA}" "${lAPP_VERS:-NA}" "${lAPP_ARCH:-NA}")
+  local lSTRIPPED_VERSION="::${lAPP_PRODUCT}:${lAPP_VERS:-NA}"
 
   if [[ "${lAPP_DEPS}" != "null" ]]; then
     # extract the dependencies lAPP_DEPS from '{"ansi-styles":"^4.0.0","string-width":"^4.1.0","strip-ansi":"^6.0.0"}'
@@ -144,7 +147,7 @@ php_composer_lock_threader() {
   lPROP_ARRAY_INIT_ARR+=("source_path:${lCOMPOSER_LCK_ARCHIVE}")
   lPROP_ARRAY_INIT_ARR+=("minimal_identifier:${lSTRIPPED_VERSION}")
   lPROP_ARRAY_INIT_ARR+=("vendor_name:${lAPP_VENDOR}")
-  lPROP_ARRAY_INIT_ARR+=("product_name:${lAPP_NAME}")
+  lPROP_ARRAY_INIT_ARR+=("product_name:${lAPP_PRODUCT}")
   lPROP_ARRAY_INIT_ARR+=("confidence:high")
 
   # Add dependencies to properties

@@ -109,6 +109,7 @@ node_js_package_lock_threader() {
   local lAPP_DEPS="${7:-}"
 
   local lAPP_VENDOR=""
+  local lAPP_PRODUCT=""
   local lCPE_IDENTIFIER=""
   local lPURL_IDENTIFIER=""
 
@@ -116,22 +117,27 @@ node_js_package_lock_threader() {
   local lJS_DEP_ID=""
   local lAPP_DEP=""
 
-  lAPP_NAME="${lAPP_NAME##*/}" # basename
-  lAPP_NAME=$(clean_package_details "${lAPP_NAME}")
+  # node_modules/debug -> debug, node_modules/@babel/core -> @babel/core
+  lAPP_NAME="${lAPP_NAME##*node_modules/}"
+  [[ "${lAPP_NAME}" != "@"* ]] && lAPP_NAME="${lAPP_NAME##*/}" # basename
+  lAPP_NAME=$(clean_package_name "${lAPP_NAME}")
   [[ -z "${lAPP_NAME}" ]] && return
   [[ "${lAPP_NAME}" == "null" ]] && return
   lAPP_VERS=$(clean_package_details "${lAPP_VERS}")
   [[ -z "${lAPP_VERS}" ]] && return
   lAPP_LIC=$(clean_package_details "${lAPP_LIC}")
 
-  lAPP_VENDOR="${lAPP_NAME}"
-  lCPE_IDENTIFIER=$(build_cpe_identifier ":${lAPP_VENDOR}:${lAPP_NAME}:${lAPP_VERS}")
+  # the scope is used as vendor. Packages without a scope use the name as vendor
+  lAPP_VENDOR="${lAPP_NAME%%/*}"
+  lAPP_VENDOR="${lAPP_VENDOR#@}"
+  lAPP_PRODUCT="${lAPP_NAME##*/}"
+  lCPE_IDENTIFIER=$(build_cpe_identifier ":${lAPP_VENDOR}:${lAPP_PRODUCT}:${lAPP_VERS}")
 
   if [[ -z "${lOS_IDENTIFIED}" ]]; then
     lOS_IDENTIFIED="generic"
   fi
-  lPURL_IDENTIFIER=$(build_purl_identifier "${lOS_IDENTIFIED:-NA}" "npm" "${lAPP_NAME:-NA}" "${lAPP_VERS:-NA}" "${lAPP_ARCH:-NA}")
-  local lSTRIPPED_VERSION="::${lAPP_NAME}:${lAPP_VERS:-NA}"
+  lPURL_IDENTIFIER=$(build_purl_identifier "${lOS_IDENTIFIED:-NA}" "npm" "${lAPP_NAME/#@/%40}" "${lAPP_VERS:-NA}" "${lAPP_ARCH:-NA}")
+  local lSTRIPPED_VERSION="::${lAPP_PRODUCT}:${lAPP_VERS:-NA}"
 
   if [[ "${lAPP_DEPS}" != "null" ]]; then
     # extract the dependencies lAPP_DEPS from '{"ansi-styles":"^4.0.0","string-width":"^4.1.0","strip-ansi":"^6.0.0"}'
@@ -145,7 +151,7 @@ node_js_package_lock_threader() {
   lPROP_ARRAY_INIT_ARR+=("source_path:${lNODE_LCK_ARCHIVE}")
   lPROP_ARRAY_INIT_ARR+=("minimal_identifier:${lSTRIPPED_VERSION}")
   lPROP_ARRAY_INIT_ARR+=("vendor_name:${lAPP_VENDOR}")
-  lPROP_ARRAY_INIT_ARR+=("product_name:${lAPP_NAME}")
+  lPROP_ARRAY_INIT_ARR+=("product_name:${lAPP_PRODUCT}")
   lPROP_ARRAY_INIT_ARR+=("confidence:high")
 
   # Add dependencies to properties

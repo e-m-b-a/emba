@@ -57,6 +57,12 @@ teardown() {
   [ "${lRESULT}" = "abcdef" ]
 }
 
+@test "clean_package_name keeps the vendor or scope of a package" {
+  [ "$(clean_package_name "Symfony/Yaml")" = "symfony/yaml" ]
+  [ "$(clean_package_name "@babel/core")" = "@babel/core" ]
+  [ "$(clean_package_name "lodash")" = "lodash" ]
+}
+
 @test "clean_package_versions keeps plain semantic version" {
   local lRESULT=""
   lRESULT="$(clean_package_versions "1.2.3")"
