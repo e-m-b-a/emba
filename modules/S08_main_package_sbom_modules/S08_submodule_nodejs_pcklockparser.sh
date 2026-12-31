@@ -68,6 +68,12 @@ S08_submodule_node_js_package_lock_parser() {
 
       jq -r '"\(.name);\(.version);\(.license);\(.integrity);\(.dependencies)"' "${lNODE_LCK_ARCHIVE}" >"${TMP_DIR}/node.lock.tmp" || true
       jq -r '.packages | keys[] as $k | "\($k);\(.[$k] | "\(.version);\(.license);\(.integrity);\(.dependencies)")"' "${lNODE_LCK_ARCHIVE}" >>"${TMP_DIR}/node.lock.tmp" || true
+      # lock files of npm 5 and 6 (lockfileVersion 1) have no packages entry. The packages are nested in dependencies
+      # and the version of a package that is not from the registry is an url
+      jq -r 'def nested: (.dependencies // {}) | to_entries[] | ., (.value | nested);
+        select(.lockfileVersion == 1) | nested | .key as $k | .value
+        | "\($k);\(if (.version // "" | test("^[0-9]")) then .version else null end);\(.license);\(.integrity);\(.requires)"' \
+        "${lNODE_LCK_ARCHIVE}" >>"${TMP_DIR}/node.lock.tmp" || true
 
       # shellcheck disable=SC2034
       while IFS=";" read -r lAPP_NAME lAPP_VERS lAPP_LIC lAPP_CHECKSUM lAPP_DEPS; do
