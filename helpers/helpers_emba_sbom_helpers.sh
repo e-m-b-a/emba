@@ -401,7 +401,17 @@ build_purl_identifier() {
   if [[ "${lOS_IDENTIFIED}" == "NA" ]]; then
     lOS_IDENTIFIED="generic"
   fi
-  lPURL_IDENTIFIER="pkg:${lPKG_TYPE}/${lOS_IDENTIFIED/-*/}/${lAPP_NAME}"
+  case "${lPKG_TYPE}" in
+  cargo | composer | conan | cpan | gem | npm | pypi)
+    # language packages do not come from the distribution: the namespace of their purl is part of the
+    # package name (e.g. the npm scope) - with the distro in there we point to a different package
+    lOS_IDENTIFIED="generic"
+    lPURL_IDENTIFIER="pkg:${lPKG_TYPE}/${lAPP_NAME}"
+    ;;
+  *)
+    lPURL_IDENTIFIER="pkg:${lPKG_TYPE}/${lOS_IDENTIFIED/-*/}/${lAPP_NAME}"
+    ;;
+  esac
   if [[ -n "${lAPP_VERS}" ]]; then
     lPURL_IDENTIFIER+="@${lAPP_VERS}"
   fi

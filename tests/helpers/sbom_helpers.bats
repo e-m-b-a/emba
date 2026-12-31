@@ -98,8 +98,17 @@ teardown() {
 
 @test "build_purl_identifier starts the distro qualifier with ? for an unknown (NA) arch" {
   # the S08 submodules pass "${lAPP_ARCH:-NA}" if no architecture was identified
-  result="$(build_purl_identifier "debian-12" "npm" "lodash" "4.17.21" "NA")"
-  [ "${result}" = "pkg:npm/debian/lodash@4.17.21?distro=debian-12" ]
+  result="$(build_purl_identifier "debian-12" "deb" "curl" "8.0" "NA")"
+  [ "${result}" = "pkg:deb/debian/curl@8.0?distro=debian-12" ]
+}
+
+@test "build_purl_identifier does not add the distro to language packages" {
+  local lPKG_TYPE=""
+  for lPKG_TYPE in cargo composer conan cpan gem npm pypi; do
+    [ "$(build_purl_identifier "debian-12" "${lPKG_TYPE}" "name" "1.2.3" "NA")" = "pkg:${lPKG_TYPE}/name@1.2.3" ]
+    [ "$(build_purl_identifier "generic" "${lPKG_TYPE}" "name" "1.2.3" "NA")" = "pkg:${lPKG_TYPE}/name@1.2.3" ]
+    [ "$(build_purl_identifier "NA" "${lPKG_TYPE}" "name" "" "")" = "pkg:${lPKG_TYPE}/name" ]
+  done
 }
 
 @test "distri_check does not infer a distro from an os-release without ID" {
