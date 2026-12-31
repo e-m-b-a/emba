@@ -192,7 +192,7 @@ build_sbom_json_hashes_arr() {
     # 2nd test is now for same name and same version but other hash (new file with the same name/version detected)
     # this results in the need to merge the new path of the binary into the already available component json
     # mapfile -t lDUP_CHECK_FILE_ARR < <(find "${SBOM_LOG_PATH}" -type f -name "${lPACKAGING_SYSTEM:-*}_${lAPP_NAME}_*" || true)
-    mapfile -t lDUP_CHECK_FILE_ARR < <(find "${SBOM_LOG_PATH}" -type f -name "*_${lAPP_NAME}_*.json" || true)
+    mapfile -t lDUP_CHECK_FILE_ARR < <(find "${SBOM_LOG_PATH}" -type f -name "*_${lAPP_NAME//\//_}_*.json" || true)
     # print_output "[*] Duplicate check for ${lAPP_NAME} - ${lAPP_VERS} reached - ${lDUP_CHECK_FILE_ARR[*]}"
     for lDUP_CHECK_FILE in "${lDUP_CHECK_FILE_ARR[@]}"; do
       # write_log "[*] Testing for duplicates ${lAPP_NAME}-${lAPP_VERS} / ${lDUP_CHECK_FILE}" "${SBOM_LOG_PATH}"/duplicates.txt
@@ -286,6 +286,8 @@ build_sbom_json_component_arr() {
   local lCPE_IDENTIFIER="${7:-}"
   local lPURL_IDENTIFIER="${8:-}"
   local lAPP_DESC="${9:-}"
+  # names like symfony/yaml or @babel/core include a / which is not possible in a file name
+  local lAPP_NAME_FILE="${lAPP_NAME//\//_}"
   # we need the bom-ref in the caller to include it in our EMBA csv log for further references
   export SBOM_COMP_BOM_REF=""
   SBOM_COMP_BOM_REF="$(uuidgen)"
@@ -324,7 +326,9 @@ build_sbom_json_component_arr() {
   local lCOMPONENT_ARR=()
 
   lCOMPONENT_ARR+=("type=${lAPP_TYPE}")
-  lCOMPONENT_ARR+=("name=${lAPP_NAME:-NA}")
+  lAPP_NAME="${lAPP_NAME:-NA}"
+  # jo is looking for a file if the name starts with @ (e.g. @babel/core) -> lets escape it for jo
+  lCOMPONENT_ARR+=("name=${lAPP_NAME/#@/\\@}")
   lCOMPONENT_ARR+=("-s" "version=${lAPP_VERS}")
   if [[ -n "${lAPP_MAINT}" ]]; then
     lCOMPONENT_ARR+=("supplier=$(jo name="${lAPP_MAINT}")")
@@ -340,9 +344,9 @@ build_sbom_json_component_arr() {
     local lTMP_IDENTIFIER="${RANDOM}"
     [[ ! -d "${TMP_DIR}" ]] && mkdir -p -- "${TMP_DIR}"
     # we should not work with the tmp file trick but otherwise jo does not handle our json correctly
-    jo -p license="$(jo -n "${lAPP_LIC_ARR[@]}")" >"${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json
-    lCOMPONENT_ARR+=("licenses=$(jo -a :"${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json)")
-    rm -- "${TMP_DIR}"/sbom_lic_"${lAPP_NAME}"_"${lTMP_IDENTIFIER}".json || true
+    jo -p license="$(jo -n "${lAPP_LIC_ARR[@]}")" >"${TMP_DIR}"/sbom_lic_"${lAPP_NAME_FILE}"_"${lTMP_IDENTIFIER}".json
+    lCOMPONENT_ARR+=("licenses=$(jo -a :"${TMP_DIR}"/sbom_lic_"${lAPP_NAME_FILE}"_"${lTMP_IDENTIFIER}".json)")
+    rm -- "${TMP_DIR}"/sbom_lic_"${lAPP_NAME_FILE}"_"${lTMP_IDENTIFIER}".json || true
   fi
   lCOMPONENT_ARR+=("scope=${lAPP_SCOPE}")
   lCOMPONENT_ARR+=("cpe=${lCPE_IDENTIFIER}")
@@ -357,7 +361,7 @@ build_sbom_json_component_arr() {
     mkdir -- "${SBOM_LOG_PATH}" 2>/dev/null || true
   fi
 
-  jo -n -- "${lCOMPONENT_ARR[@]}" >"${SBOM_LOG_PATH}/${lPACKAGING_SYSTEM}_${lAPP_NAME}_${SBOM_COMP_BOM_REF:-NA}.json"
+  jo -n -- "${lCOMPONENT_ARR[@]}" >"${SBOM_LOG_PATH}/${lPACKAGING_SYSTEM}_${lAPP_NAME_FILE}_${SBOM_COMP_BOM_REF:-NA}.json"
   sbom_component_unlock
 
   # we can unset it here again

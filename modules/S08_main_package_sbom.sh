@@ -192,6 +192,17 @@ clean_package_details() {
   echo "${lCLEAN_ME_UP}"
 }
 
+# cleans names like symfony/yaml or @babel/core without losing the vendor or scope
+clean_package_name() {
+  local lNAME="${1:-}"
+
+  if [[ "${lNAME}" == *"/"* ]]; then
+    echo "$(clean_package_details "${lNAME%%/*}")/$(clean_package_details "${lNAME#*/}")"
+  else
+    clean_package_details "${lNAME}"
+  fi
+}
+
 clean_package_versions() {
   local lVERSION="${1:-}"
   local lSTRIPPED_VERSION=""
