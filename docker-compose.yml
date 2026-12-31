@@ -1,7 +1,7 @@
 services:
   # nosemgrep
   emba:
-    image: embeddedanalyzer/emba:2.0.5a
+    image: embeddedanalyzer/emba:2.0.6a
     container_name: emba
     read_only: false
     # resource limits, set in .env (see .env.example), 0 = no limit
@@ -57,7 +57,7 @@ services:
         soft: 0
 
   emba_quest:
-    image: embeddedanalyzer/emba:2.0.5a
+    image: embeddedanalyzer/emba:2.0.6a
     container_name: emba_quest
     read_only: true
     mem_limit: ${EMBA_QUEST_MEM_LIMIT:-0}

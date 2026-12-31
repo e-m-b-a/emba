@@ -427,6 +427,8 @@ distri_check() {
   local lOS_ID=""
   local lOS_IDENTIFIED=""
   local lOS_VERS_IDENTIFIED=""
+  local lQNX_BOOT_ARR=()
+  local lQNX_VERSION=""
 
   # currently this is a weak check via /etc/os-release
   # Todo: If this check failes we can use further tests like lsb-release or motd
@@ -447,6 +449,18 @@ distri_check() {
       break
     fi
   done
+  # QNX does not ship /etc/os-release. The IFS keeps the OS below /proc/boot and the
+  # release is embedded in the boot binaries as a token like qnx6.5.0-sp1.
+  if [[ -z "${lOS_IDENTIFIED}" ]]; then
+    mapfile -t lQNX_BOOT_ARR < <(find "${FIRMWARE_PATH}" "${EXCL_FIND[@]}" -xdev -type f -path "*/proc/boot/*" 2>/dev/null || true)
+    if [[ ${#lQNX_BOOT_ARR[@]} -gt 0 ]]; then
+      lQNX_VERSION=$(grep -a -h -o -i -E "qnx[0-9]+(\.[0-9]+)+(-sp[0-9]+)?" "${lQNX_BOOT_ARR[@]}" 2>/dev/null | sort | uniq -c | sort -nr | head -1 | awk '{print $2}' || true)
+      lQNX_VERSION="${lQNX_VERSION,,}"
+      lQNX_VERSION="${lQNX_VERSION#qnx}"
+      lOS_IDENTIFIED="qnx-neutrino"
+      [[ -n "${lQNX_VERSION}" ]] && lOS_IDENTIFIED="qnx-${lQNX_VERSION}"
+    fi
+  fi
   echo "${lOS_IDENTIFIED}"
 }
 

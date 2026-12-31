@@ -1,0 +1,31 @@
+{
+  "identifier": "memcached",
+  "parsing_mode": [
+    "normal"
+  ],
+  "licenses": [
+    "BSD-3-Clause"
+  ],
+  "links": [
+    "https://memcached.org/"
+  ],
+  "grep_commands": [
+    "^memcached\\ [0-9](\\.[0-9]+)+$"
+  ],
+  "vendor_names": [
+    "memcached"
+  ],
+  "product_names": [
+    "memcached"
+  ],
+  "version_extraction": [
+    "sed -r 's/memcached\\ ([0-9](\\.[0-9]+)+).*/:memcached:memcached:\\1/'"
+  ],
+  "affected_paths": [
+    "NA"
+  ],
+  "live_grep_commands": [],
+  "strict_grep_commands": [],
+  "zgrep_grep_commands": [],
+  "emulation_only_grep_commands": []
+}
