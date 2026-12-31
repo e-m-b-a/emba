@@ -372,6 +372,35 @@ write_csv_log_to_path() {
   printf '%s\n' "${lCSV_LINE}" >>"${lCSV_LOG}" || true
 }
 
+write_module_log_entry() {
+  local lLOG_FORMAT="${1:-both}"
+  shift 1
+  local lLOG_ITEMS_ARR=("$@")
+  local lCSV_LOG="${LOG_FILE_NAME/\.txt/\.csv}"
+  lCSV_LOG="${CSV_DIR}""/""${lCSV_LOG}"
+
+  if [[ "${lLOG_FORMAT}" != "csv" && "${lLOG_FORMAT}" != "json" && "${lLOG_FORMAT}" != "both" ]]; then
+    print_error "[-] WARNING: Unknown log format ${lLOG_FORMAT} - use csv, json or both"
+    return
+  fi
+  if [[ "${#lLOG_ITEMS_ARR[@]}" -eq 0 ]]; then
+    print_error "[-] WARNING: write_module_log_entry called without log entries"
+    return
+  fi
+
+  if [[ "${lLOG_FORMAT}" != "json" ]]; then
+    # "${arr[@]#*=}" strips the key from every entry #
+    if ! [[ -s "${lCSV_LOG}" ]]; then
+      # "${arr[@]%%=*}" keeps only the key of every entry
+      write_csv_log "${lLOG_ITEMS_ARR[@]%%=*}"
+    fi
+    write_csv_log "${lLOG_ITEMS_ARR[@]#*=}"
+  fi
+  if [[ "${lLOG_FORMAT}" != "csv" ]]; then
+    write_json_module_log_entry "${lLOG_ITEMS_ARR[@]}"
+  fi
+}
+
 # For generating json log file in LOG_DIR/json_logs/<module_name>.json
 # Usually this is the json equivalent to the write_csv_log
 # We write to tmp files which we put together via write_json_module_log(), which is automatically called in module_end_log()

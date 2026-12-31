@@ -109,8 +109,12 @@ S05_firmware_details() {
 
   write_log ""
   write_log "[*] Statistics:${lFILE_CNT}:${lDETECTED_DIR}"
-  write_csv_log "Files" "Directories"
-  write_csv_log "${lFILE_CNT}" "${lDETECTED_DIR}"
+ # write_csv_log "Files" "Directories"
+ # write_csv_log "${lFILE_CNT}" "${lDETECTED_DIR}"
+  local lLOG_ARRAY_OUT=("EMBA module name=S05_firmware_details")
+  lLOG_ARRAY_OUT+=("Files=${lFILE_CNT}")
+  lLOG_ARRAY_OUT+=("Directories=${lDETECTED_DIR}")
+  write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   module_end_log "${FUNCNAME[0]}" "${lFILE_CNT}"
 }
 

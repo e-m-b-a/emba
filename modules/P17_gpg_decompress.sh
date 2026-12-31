@@ -87,8 +87,13 @@ gpg_decompress_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-    write_csv_log "GPG decompression" "${lGPG_FILE_PATH_}" "${lEXTRACTION_FILE_}" "${#lFILES_GPG_ARR[@]}" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P17_gpg_decompress")
+    lLOG_ARRAY_OUT+=("Extractor module=GPG decompression")
+    lLOG_ARRAY_OUT+=("Original file=${lGPG_FILE_PATH_}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_FILE_}")
+    lLOG_ARRAY_OUT+=("file counter=${#lFILES_GPG_ARR[@]}")
+    lLOG_ARRAY_OUT+=("further details=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   else
     print_output "[-] Extraction of GPG compressed firmware file failed"
   fi

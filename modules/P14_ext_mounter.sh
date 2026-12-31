@@ -88,8 +88,13 @@ ext_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-    write_csv_log "EXT filesystem extractor" "${lEXT_PATH_}" "${lEXTRACTION_DIR_}" "${#lFILES_EXT_ARR[@]}" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P14_ext_mounter")
+    lLOG_ARRAY_OUT+=("Extractor module=EXT filesystem extractor")
+    lLOG_ARRAY_OUT+=("Original file=${lEXT_PATH_}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+    lLOG_ARRAY_OUT+=("file counter=${#lFILES_EXT_ARR[@]}")
+    lLOG_ARRAY_OUT+=("further details=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
   umount "${lTMP_EXT_MOUNT}" || true
   [[ -d "${lTMP_EXT_MOUNT}" ]] && rm -rf -- "${lTMP_EXT_MOUNT:?lTMP_EXT_MOUNT is unset or empty}"

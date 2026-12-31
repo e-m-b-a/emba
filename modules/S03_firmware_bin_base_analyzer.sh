@@ -80,7 +80,7 @@ os_identification() {
 
   print_output "[*] Initial OS guessing running ..." "no_log" | tr -d "\n"
   write_log "[*] Initial OS guessing:"
-  write_csv_log "Guessed OS" "confidential rating" "verified" "Linux root filesystems found"
+  #write_csv_log "Guessed OS" "confidential rating" "verified" "Linux root filesystems found"
 
   lOS_SEARCHER_ARR=("Linux" "FreeBSD" "VxWorks\|Wind" "FreeRTOS" "ADONIS" "eCos" "uC/OS" "SIPROTEC" "QNX" "CPU\ [34][12][0-9]-[0-9]" "CP443" "Sinamics" "UEFI" "HelenOS" "Windows\ CE" "Android")
   print_dot
@@ -120,7 +120,12 @@ os_identification() {
   if grep -q "Identified Android APK package - performing APK checks" "${P02_LOG}"; then
     lOS_="Android APK"
     printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "${lOS_} detected" "NA" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS_}" "NA" "APK verified" "NA"
+  #  write_csv_log "${lOS_}" "NA" "APK verified" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer")
+    lLOG_ARRAY_OUT+=("OS=${lOS_}" "confidential rating=NA")
+    lLOG_ARRAY_OUT+=("verified=APK verified")
+    lLOG_ARRAY_OUT+=("Linux root filesystems found=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   fi
 
   if [[ -f "${LOG_PATH_MODULE}/strings_firmware.txt" ]]; then
@@ -159,34 +164,48 @@ os_detection_thread_per_os() {
 
   if [[ ${lOS} == "Linux" && ${OS_COUNTER[${lOS}]} -gt 5 && ${#ROOT_PATH[@]} -gt 1 ]]; then
     printf "${GREEN}\t%-20.20s\t:\t%-15s\t:\tverified Linux operating system detected (root filesystem)${NC}\n" "${lOS} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "${#ROOT_PATH[@]}"
+   # write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "${#ROOT_PATH[@]}"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=verified" "Linux root filesystems found=${#ROOT_PATH[@]}")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   elif [[ ${lOS} == "Linux" && ${OS_COUNTER[${lOS}]} -gt 5 && ${LINUX_PATH_COUNTER} -gt 2 ]]; then
     printf "${GREEN}\t%-20.20s\t:\t%-15s\t:\tverified Linux operating system detected (root filesystem)${NC}\n" "${lOS} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "${#ROOT_PATH[@]}"
+  #  write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "${#ROOT_PATH[@]}"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=verified" "Linux root filesystems found=${#ROOT_PATH[@]}")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   elif [[ ${lOS} == "Linux" && ${OS_COUNTER[${lOS}]} -gt 5 ]]; then
     printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "${lOS} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "not verified" "${#ROOT_PATH[@]}"
+   # write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "not verified" "${#ROOT_PATH[@]}"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=not verified" "Linux root filesystems found=${#ROOT_PATH[@]}")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   fi
 
   if [[ ${lOS} == "SIPROTEC" && ${OS_COUNTER[${lOS}]} -gt 100 && ${OS_COUNTER_VxWorks} -gt 20 ]]; then
     printf "${GREEN}\t%-20.20s\t:\t%-15s\t:\tverified SIPROTEC system detected${NC}\n" "${lOS} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "NA"
+ #   write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=verified" "Linux root filesystems found=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   elif [[ ${lOS} == "SIPROTEC" && ${OS_COUNTER[${lOS}]} -gt 10 ]]; then
     printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "SIPROTEC detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+ #   write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=not verified" "Linux root filesystems found=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   fi
   if [[ ${lOS} == "CP443" && ${OS_COUNTER[${lOS}]} -gt 100 && ${OS_COUNTER_VxWorks} -gt 20 ]]; then
     printf "${GREEN}\t%-20.20s\t:\t%-15s\t:\tverified S7-CP443 system detected${NC}\n" "${lOS} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "NA"
+  #  write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "verified" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=verified" "Linux root filesystems found=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   elif [[ ${lOS} == "CP443" && ${OS_COUNTER[${lOS}]} -gt 10 ]]; then
     printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "S7-CP443 detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-    write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+  #  write_csv_log "${lOS}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=not verified" "Linux root filesystems found=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     lDETECTED=1
   fi
 
@@ -194,15 +213,21 @@ os_detection_thread_per_os() {
     if [[ ${lOS} == "VxWorks\|Wind" ]]; then
       lOS_="VxWorks"
       printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "${lOS_} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-      write_csv_log "${lOS_}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+    #  write_csv_log "${lOS_}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS_}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=not verified" "Linux root filesystems found=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     elif [[ ${lOS} == "CPU\ [34][12][0-9]-[0-9]" ]]; then
       lOS_="S7-CPU400"
       printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "${lOS_} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-      write_csv_log "${lOS_}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+    #  write_csv_log "${lOS_}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS_}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=not verified" "Linux root filesystems found=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     elif [[ ${lDETECTED} -eq 0 ]]; then
       lOS_="${lOS}"
       printf "${ORANGE}\t%-20.20s\t:\t%-15s${NC}\n" "${lOS_} detected" "${OS_COUNTER[${lOS}]}" | tee -a "${LOG_FILE}"
-      write_csv_log "${lOS_}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+    #  write_csv_log "${lOS_}" "${OS_COUNTER[${lOS}]}" "not verified" "NA"
+      local lLOG_ARRAY_OUT=("EMBA module name=S03_firmware_bin_base_analyzer" "OS=${lOS_}" "confidential rating=${OS_COUNTER[${lOS}]}" "verified=not verified" "Linux root filesystems found=NA")
+      write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
     fi
   fi
 

@@ -102,8 +102,13 @@ ubi_extractor() {
     done
     wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-    write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-    write_csv_log "UBI filesystem extractor" "${lUBI_PATH}" "${lEXTRACTION_DIR_}" "${#lFILES_UBI_ARR[@]}" "NA"
+    local lLOG_ARRAY_OUT=("EMBA module name=P15_ubi_extractor")
+    lLOG_ARRAY_OUT+=("Extractor module=UBI filesystem extractor")
+    lLOG_ARRAY_OUT+=("Original file=${lUBI_PATH}")
+    lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}")
+    lLOG_ARRAY_OUT+=("file counter=${#lFILES_UBI_ARR[@]}")
+    lLOG_ARRAY_OUT+=("further details=NA")
+    write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
   else
     print_output "[-] First round UBI extractor failed!"
   fi

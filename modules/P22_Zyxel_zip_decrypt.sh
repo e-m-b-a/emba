@@ -159,8 +159,13 @@ zyxel_zip_extractor() {
         done
         wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-        write_csv_log "Extractor module" "Original file" "extracted file/dir" "file counter" "further details"
-        write_csv_log "Zyxel extractor" "${lRI_FILE_BIN_PATH}" "${lEXTRACTION_DIR_}/firmware_zyxel_extracted" "${#lFILES_ZYXEL_ARR[@]}" "NA"
+        local lLOG_ARRAY_OUT=("EMBA module name=P22_Zyxel_zip_decrypt")
+        lLOG_ARRAY_OUT+=("Extractor module=Zyxel extractor")
+        lLOG_ARRAY_OUT+=("Original file=${lRI_FILE_BIN_PATH}")
+        lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}/firmware_zyxel_extracted")
+        lLOG_ARRAY_OUT+=("file counter=${#lFILES_ZYXEL_ARR[@]}")
+        lLOG_ARRAY_OUT+=("further details=NA")
+        write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
       else
         print_output "[-] No ZIP key detected -> no further processing possible"
       fi
@@ -187,7 +192,13 @@ zyxel_zip_extractor() {
           done
           wait_for_pid "${lWAIT_PIDS_P99_ARR[@]}"
 
-          write_csv_log "Zyxel extractor" "${lRI_FILE_BIN_PATH}" "${lEXTRACTION_DIR_}/firmware_zyxel_extracted/compress_img_extracted" "${#lFILES_ZYXEL_ARR[@]}" "NA"
+          local lLOG_ARRAY_OUT=("EMBA module name=P22_Zyxel_zip_decrypt")
+          lLOG_ARRAY_OUT+=("Extractor module=Zyxel extractor")
+          lLOG_ARRAY_OUT+=("Original file=${lRI_FILE_BIN_PATH}")
+          lLOG_ARRAY_OUT+=("extracted file/dir=${lEXTRACTION_DIR_}/firmware_zyxel_extracted/compress_img_extracted")
+          lLOG_ARRAY_OUT+=("file counter=${#lFILES_ZYXEL_ARR[@]}")
+          lLOG_ARRAY_OUT+=("further details=NA")
+          write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
           export FIRMWARE_PATH="${LOG_DIR}"/firmware/
           backup_var "FIRMWARE_PATH" "${FIRMWARE_PATH}"
           print_ln

@@ -96,9 +96,12 @@ P60_deep_extractor() {
     export FIRMWARE_PATH="${FIRMWARE_PATH_CP}"
 
     if [[ "${#ROOT_PATH[@]}" -gt 0 ]]; then
-      write_csv_log "FILES" "LINUX_PATH_COUNTER" "Root PATH detected"
       for lR_PATH in "${ROOT_PATH[@]}"; do
-        write_csv_log "${lFILES_EXT_COUNT}" "${lLINUX_PATH_COUNTER}" "${lR_PATH}"
+        local lLOG_ARRAY_OUT=("EMBA module name=P60_deep_extractor")
+        lLOG_ARRAY_OUT+=("FILES=${lFILES_EXT_COUNT}")
+        lLOG_ARRAY_OUT+=("LINUX_PATH_COUNTER=${lLINUX_PATH_COUNTER}")
+        lLOG_ARRAY_OUT+=("Root PATH detected=${lR_PATH}")
+        write_module_log_entry "both" "${lLOG_ARRAY_OUT[@]}"
       done
     fi
   fi
